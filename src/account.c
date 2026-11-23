@@ -13,7 +13,7 @@ void register_customer(Database *db) {
     Customer c = {0};
     if (db->customer_count == MAX_CUSTOMERS) { puts("Customer capacity reached."); return; }
     if (!read_text("Name: ", c.name, TEXT_LEN) ||
-        !read_text("Telephone: ", c.phone, TEXT_LEN) ||
+        !read_phone("Telephone: ", c.phone) ||
         !read_text("Password (demo only): ", c.password, TEXT_LEN)) return;
     c.id = db->customer_count + 1001;
     c.active = 1;
@@ -32,10 +32,21 @@ Customer *login_customer(Database *db) {
 void edit_profile(Customer *c) {
     char name[TEXT_LEN], phone[TEXT_LEN];
     if (!read_text("New name: ", name, TEXT_LEN) ||
-        !read_text("New telephone: ", phone, TEXT_LEN)) return;
+        !read_phone("New telephone: ", phone)) return;
     strcpy(c->name, name);
     strcpy(c->phone, phone);
     puts("Profile updated.");
+}
+void change_password(Customer *c) {
+    char current[TEXT_LEN], next[TEXT_LEN], confirm[TEXT_LEN];
+    if (!read_text("Current password: ", current, TEXT_LEN)) return;
+    if (strcmp(current, c->password)) { puts("Incorrect current password."); return; }
+    if (!read_text("New password: ", next, TEXT_LEN) ||
+        !read_text("Repeat new password: ", confirm, TEXT_LEN)) return;
+    if (strcmp(next, confirm)) { puts("Passwords do not match; no change made."); return; }
+    if (!strcmp(current, next)) { puts("New password must differ from the old password."); return; }
+    strcpy(c->password, next);
+    puts("Password changed.");
 }
 void manage_customers(Database *db) {
     int i, action, id;

@@ -1,4 +1,6 @@
-"""Black-box integration tests. Each test uses an isolated temporary database."""
+"""End-to-end tests; all databases and backups live in temporary directories."""
+import ctypes as C
+from datetime import date
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +9,39 @@ import tempfile
 import unittest
 
 EXE = str(Path(sys.argv.pop(1)).resolve())
+PHONE = '13800138000'
+
+
+def legacy_fixture():
+    """The exact v0.1 C layout, independent of the upgraded structures."""
+    class Customer(C.Structure):
+        _fields_ = [('id', C.c_int), ('active', C.c_int), ('balance', C.c_int),
+                    ('name', C.c_char * 64), ('phone', C.c_char * 64), ('password', C.c_char * 64)]
+    class Option(C.Structure):
+        _fields_ = [('id', C.c_int), ('active', C.c_int), ('kind', C.c_int),
+                    ('price', C.c_int), ('name', C.c_char * 64)]
+    class Order(C.Structure):
+        _fields_ = [('id', C.c_int), ('customer_id', C.c_int), ('quantity', C.c_int),
+                    ('unit_price', C.c_int), ('total', C.c_int), ('ids', C.c_int * 3),
+                    ('choices', (C.c_char * 64) * 3), ('created', C.c_char * 64)]
+    class DB(C.Structure):
+        _fields_ = [('version', C.c_uint), ('customer_count', C.c_int),
+                    ('option_count', C.c_int), ('order_count', C.c_int),
+                    ('customers', Customer * 100), ('options', Option * 64), ('orders', Order * 1000)]
+    db = DB()
+    db.version, db.customer_count, db.option_count, db.order_count = 1, 1, 3, 1
+    c = db.customers[0]
+    c.id, c.active, c.balance = 1001, 1, 5200
+    c.name, c.phone, c.password = b'Alice', b'12345', b'secret'
+    for i, (name, price) in enumerate([(b'Thin', 0), (b'10 inch', 2000), (b'Margherita', 400)]):
+        o = db.options[i]
+        o.id, o.active, o.kind, o.price, o.name = i + 1, 1, i + 1, price, name
+    o = db.orders[0]
+    o.id, o.customer_id, o.quantity, o.unit_price, o.total = 1, 1001, 2, 2400, 4800
+    o.created = b'2026-11-23 12:00:00'
+    for i in range(3):
+        o.ids[i], o.choices[i].value = i + 1, db.options[i].name
+    return b'PIZZADB1' + bytes(db)
 
 
 class PizzaTests(unittest.TestCase):
@@ -16,33 +51,49 @@ class PizzaTests(unittest.TestCase):
         self.db = Path(self.temp.name) / 'pizza.db'
 
     def run_cli(self, lines, expected=0, database=None):
-        env = dict(os.environ, PIZZA_MANAGER_PASSWORD='admin123')
         result = subprocess.run([EXE, str(database or self.db)],
                                 input='\n'.join(map(str, lines)) + '\n',
-                                text=True, capture_output=True, timeout=10, env=env)
+                                text=True, capture_output=True, timeout=15,
+                                env=dict(os.environ, PIZZA_MANAGER_PASSWORD='admin123'))
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
     def register(self):
-        self.assertIn('Created account 1001', self.run_cli([1, 'Alice', '12345', 'secret', 0]))
+        self.assertIn('Created account 1001', self.run_cli([1, 'Alice', PHONE, 'secret', 0]))
 
-    def buy(self):
+    def buy(self, deposit='100'):
         self.register()
-        return self.run_cli([2, 1001, 'secret', 3, '100.00', 1, 1, 3, 9, 2, 1, 2, 0, 0])
+        return self.run_cli([2, 1001, 'secret', 3, deposit, 1, 1, 3, 9, 2, 0, 1, 0, 0])
 
-    def test_payment_history_statistics_and_restart(self):
+    def test_payment_summary_history_statistics_and_restart(self):
         out = self.buy()
+        self.assertIn('ORDER SUMMARY', out)
+        self.assertIn('Balance after payment: 52.00', out)
+        self.assertLess(out.index('ORDER SUMMARY'), out.index('Confirm payment?'))
         self.assertIn('Order #1 paid', out)
-        self.assertIn('Balance: 52.00', out)
-        out = self.run_cli([2, 1001, 'secret', 2, 0, 3, 'admin123', 3, 0, 0])
+        out = self.run_cli([2, 1001, 'secret', 2, 0, 3, 'admin123', 3, 1, 0, 0])
         self.assertIn('unit 24.00 | total 48.00', out)
+        self.assertIn('Pending | order total', out)
         self.assertIn('Paid orders: 1', out)
         self.assertIn('Pizzas sold: 2', out)
         self.assertIn('Revenue: 48.00', out)
 
-    def test_insufficient_funds_cancel_and_bad_inputs(self):
+    def test_multi_item_checkout_is_one_order(self):
         self.register()
-        out = self.run_cli(['abc', 2, 1001, 'secret', 1, 3, 1, 3, 9, 1,
+        out = self.run_cli([2, 1001, 'secret', 3, 100, 1,
+                            1, 3, 9, 2, 1, 2, 4, 10, 1, 0, 1, 0, 0])
+        self.assertIn('Total: 83.00', out)
+        self.assertIn('Balance after payment: 17.00', out)
+        out = self.run_cli([2, 1001, 'secret', 2, 0, 3, 'admin123', 3, 1, 0, 0])
+        self.assertIn('Margherita | qty 2', out)
+        self.assertIn('BBQ Chicken | qty 1', out)
+        self.assertIn('Paid orders: 1', out)
+        self.assertIn('Pizzas sold: 3', out)
+        self.assertIn('Revenue: 83.00', out)
+
+    def test_insufficient_funds_and_bad_inputs(self):
+        self.register()
+        out = self.run_cli(['abc', 2, 1001, 'secret', 1, 3, 1, 3, 9, 1, 0,
                             3, '-1', 'nan', '1.001', '999999999999999999999', '10.25',
                             1, 0, 0, 0])
         self.assertIn('Wrong category', out)
@@ -59,43 +110,211 @@ class PizzaTests(unittest.TestCase):
         self.assertIn('Classic Cheese | 12.00', out)
 
     def test_manager_customer_and_menu_operations(self):
-        out = self.run_cli([3, 'admin123', 2, 1, 'Bob', '222', 'pw',
-                            2, 2, 1001, 'Robert', '333',
+        out = self.run_cli([3, 'admin123', 2, 1, 'Bob', PHONE, 'pw',
+                            2, 2, 1001, 'Robert', '+441234567890',
                             1, 1, 3, 'Vegetarian', '5.50',
-                            1, 3, 11, 2, 3, 1001, 1, 0, 0])
+                            1, 3, 11, 1, 2, 3, 1001, 1, 0, 0])
         self.assertIn('Profile updated', out)
         self.assertIn('Menu updated', out)
-        self.assertIn('Option removed', out)
+        self.assertIn('Option taken off sale', out)
         self.assertIn('Account removed', out)
-        out = self.run_cli([2, 1001, 'pw', 1, 'New', '444', 'newpw', 0])
+        out = self.run_cli([2, 1001, 'pw', 1, 'New', PHONE, 'newpw', 0])
         self.assertIn('Invalid credentials', out)
         self.assertIn('Created account 1002', out)
+
+    def test_off_sale_restore_and_last_option_protection(self):
+        self.register()
+        self.run_cli([3, 'admin123', 1, 3, 9, 1, 0, 0])
+        out = self.run_cli([2, 1001, 'secret', 1, 1, 3, 9, '/back', 0, 0])
+        self.assertIn('inactive option', out)
+        self.run_cli([3, 'admin123', 1, 4, 9, 1, 0, 0])
+        self.assertIn('9 | Margherita', self.run_cli([4, 0]))
+        out = self.run_cli([3, 'admin123', 1, 3, 1, 1, 1, 3, 2, 0, 0])
+        self.assertIn('Keep at least one option', out)
 
     def test_cancel_payment_and_authentication(self):
         self.register()
         out = self.run_cli([2, 1001, 'wrong', 3, 'wrong', 2, 1001, 'secret',
-                            3, '100', 1, 1, 3, 9, 1, 0, 2, 0, 0])
+                            3, '100', 1, 1, 3, 9, 1, 0, 0, 2, 0, 0])
         self.assertEqual(out.count('Invalid credentials'), 2)
         self.assertIn('Balance: 100.00', out)
         self.assertIn('No orders yet', out)
+
+    def test_phone_validation(self):
+        out = self.run_cli([1, 'Alice', 'abc', '123', '+1234567890123456',
+                            '+441234567890', 'secret', 0])
+        self.assertEqual(out.count('Telephone must have'), 3)
+        self.assertIn('Created account 1001', out)
+        out = self.run_cli([2, 1001, 'secret', 4, 'Alice New', 'bad', PHONE, 0, 0])
+        self.assertIn('Profile updated', out)
+
+    def test_password_change_and_reauthentication(self):
+        self.register()
+        out = self.run_cli([2, 1001, 'secret', 5, 'wrong', 5, 'secret', 'new', 'different',
+                            5, 'secret', 'newsecret', 'newsecret', 0,
+                            2, 1001, 'secret', 2, 1001, 'newsecret', 0, 0])
+        self.assertIn('Incorrect current password', out)
+        self.assertIn('Passwords do not match', out)
+        self.assertIn('Password changed', out)
+        self.assertEqual(out.count('Invalid credentials'), 1)
+        self.assertIn('Account 1001', out)
+
+    def test_order_status_progression(self):
+        self.buy()
+        self.run_cli([3, 'admin123', 4, 1, 1, 0, 0])
+        self.assertIn('Preparing | order total', self.run_cli([2, 1001, 'secret', 2, 0, 0]))
+        self.run_cli([3, 'admin123', 4, 1, 1, 0, 0])
+        out = self.run_cli([3, 'admin123', 4, 1, 3, 1, 0, 0])
+        self.assertIn('already completed', out)
+        self.assertIn('Revenue: 48.00', out)
+        self.assertIn('Completed | order total', self.run_cli([2, 1001, 'secret', 2, 0, 0]))
+
+    def test_date_range_and_calendar_validation(self):
+        self.buy()
+        today = date.today().isoformat()
+        out = self.run_cli([3, 'admin123', 3, 2, '2025-02-29', today,
+                            '0001-01-01', today, 0, 0])
+        self.assertIn('real calendar date', out)
+        self.assertIn('End date must be', out)
+        self.assertIn('Revenue: 48.00', out)
+        out = self.run_cli([3, 'admin123', 3, 2, '2000-02-29', '2000-02-29', 0, 0])
+        self.assertIn('Paid orders: 0', out)
+        self.assertIn('Revenue: 0.00', out)
+
+    def test_registration_back_and_exit_at_every_field(self):
+        for prefix in ([1], [1, 'Partial'], [1, 'Partial', PHONE]):
+            for command in ('/back', '/exit'):
+                with self.subTest(prefix=prefix, command=command):
+                    out = self.run_cli([*prefix, command, 4, 0])
+                    self.assertFalse(self.db.exists())
+                    self.assertNotIn('Created account', out)
+                    if command == '/back':
+                        self.assertIn('10 inch', out)
+                    else:
+                        self.assertNotIn('Price per pizza', out)
+                    self.assertIn('Goodbye.', out)
+
+    def test_cancel_or_exit_all_interactive_operations_preserves_database(self):
+        self.buy(deposit='1000')
+        prefixes = [
+            [2], [2, 1001], [3],
+            [2, 1001, 'secret', 3],
+            [2, 1001, 'secret', 4], [2, 1001, 'secret', 4, 'Changed'],
+            [2, 1001, 'secret', 5], [2, 1001, 'secret', 5, 'secret'],
+            [2, 1001, 'secret', 5, 'secret', 'new'],
+            [3, 'admin123', 1], [3, 'admin123', 1, 1],
+            [3, 'admin123', 1, 1, 3], [3, 'admin123', 1, 1, 3, 'New'],
+            [3, 'admin123', 1, 2], [3, 'admin123', 1, 2, 9],
+            [3, 'admin123', 1, 2, 9, 'Changed'],
+            [3, 'admin123', 1, 3, 9],
+            [3, 'admin123', 2], [3, 'admin123', 2, 2],
+            [3, 'admin123', 2, 2, 1001], [3, 'admin123', 2, 2, 1001, 'Changed'],
+            [3, 'admin123', 2, 1, 'Other', PHONE],
+            [3, 'admin123', 3], [3, 'admin123', 3, 2],
+            [3, 'admin123', 3, 2, '2026-01-01'],
+            [3, 'admin123', 4], [3, 'admin123', 4, 1],
+        ]
+        cart = [2, 1001, 'secret', 1]
+        # Every first-item input, add-another prompt, second-item input and checkout.
+        prefixes += [cart + p for p in ([], [1], [1, 3], [1, 3, 9],
+                     [1, 3, 9, 1], [1, 3, 9, 1, 0],
+                     [1, 3, 9, 1, 1], [1, 3, 9, 1, 1, 2],
+                     [1, 3, 9, 1, 1, 2, 4], [1, 3, 9, 1, 1, 2, 4, 10],
+                     [1, 3, 9, 1, 1, 2, 4, 10, 1],
+                     [1, 3, 9, 1, 1, 2, 4, 10, 1, 0])]
+        original = self.db.read_bytes()
+        backup = Path(str(self.db) + '.bak').read_bytes()
+        for prefix in prefixes:
+            for command in ('/back', '/exit'):
+                with self.subTest(prefix=prefix, command=command):
+                    out = self.run_cli(prefix + [command, '/exit'])
+                    self.assertIn('Goodbye.', out)
+                    self.assertEqual(self.db.read_bytes(), original)
+                    self.assertEqual(Path(str(self.db) + '.bak').read_bytes(), backup)
+
+    def test_restore_confirmation_and_customer_removal_can_cancel(self):
+        self.register()
+        self.run_cli([3, 'admin123', 1, 3, 9, 1, 0, 0])
+        original = self.db.read_bytes()
+        for prefix in ([3, 'admin123', 1, 4, 9], [3, 'admin123', 2, 3, 1001]):
+            for command in ('/back', '/exit'):
+                self.run_cli([*prefix, command, '/exit'])
+                self.assertEqual(self.db.read_bytes(), original)
 
     def test_eof_does_not_create_partial_customer_or_payment(self):
         self.run_cli([1, 'Partial'])
         self.assertFalse(self.db.exists())
         self.register()
-        self.run_cli([2, 1001, 'secret', 3, '100', 1, 1, 3, 9, 1])
+        self.run_cli([2, 1001, 'secret', 3, '100', 1, 1, 3, 9, 1, 0])
         out = self.run_cli([2, 1001, 'secret', 2, 0, 0])
         self.assertIn('Balance: 100.00', out)
         self.assertIn('No orders yet', out)
 
+    def test_full_cart_checks_out_at_ten_items(self):
+        self.register()
+        lines = [2, 1001, 'secret', 3, 1000, 1]
+        for i in range(10):
+            lines += [1, 3, 9, 1]
+            if i < 9:
+                lines += [1]
+        out = self.run_cli(lines + [1, 0, 0])
+        self.assertIn('Cart is full', out)
+        self.assertIn('Total: 240.00', out)
+        self.assertIn('Balance after payment: 760.00', out)
+        out = self.run_cli([3, 'admin123', 3, 1, 0, 0])
+        self.assertIn('Paid orders: 1', out)
+        self.assertIn('Pizzas sold: 10', out)
+
+    def test_deleted_customer_keeps_sales_history(self):
+        self.buy(deposit='48')
+        self.run_cli([3, 'admin123', 2, 3, 1001, 1, 0, 0])
+        out = self.run_cli([2, 1001, 'secret', 3, 'admin123', 3, 1, 0, 0])
+        self.assertIn('Invalid credentials', out)
+        self.assertIn('Paid orders: 1', out)
+        self.assertIn('Revenue: 48.00', out)
+
+    def test_backup_contains_previous_complete_snapshot(self):
+        self.register()
+        original = self.db.read_bytes()
+        self.run_cli([2, 1001, 'secret', 3, 10, 0, 0])
+        backup = Path(str(self.db) + '.bak')
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertIn('Balance: 0.00', self.run_cli([2, 1001, 'secret', 0, 0], database=backup))
+        self.assertIn('Balance: 10.00', self.run_cli([2, 1001, 'secret', 0, 0]))
+
+    def test_backup_failure_rolls_back_without_touching_primary(self):
+        self.register()
+        original = self.db.read_bytes()
+        Path(str(self.db) + '.bak').mkdir()
+        out = self.run_cli([2, 1001, 'secret', 3, 10, 0, 0])
+        self.assertIn('Change rolled back', out)
+        self.assertEqual(self.db.read_bytes(), original)
+        self.assertFalse(Path(str(self.db) + '.tmp').exists())
+
+    def test_legacy_migration_keeps_accounts_balances_orders_and_backup(self):
+        old = legacy_fixture()
+        self.db.write_bytes(old)
+        out = self.run_cli([2, 1001, 'secret', 2, 0, 0])
+        self.assertIn('Loaded v1 database', out)
+        self.assertIn('Balance: 52.00', out)
+        self.assertIn('Completed | order total 48.00', out)
+        self.assertEqual(self.db.read_bytes(), old)  # Reading alone never rewrites it.
+        self.run_cli([2, 1001, 'secret', 3, 1, 0, 0])
+        self.assertTrue(self.db.read_bytes().startswith(b'PIZZADB2'))
+        self.assertEqual(Path(str(self.db) + '.bak').read_bytes(), old)
+        out = self.run_cli([2, 1001, 'secret', 2, 0, 0])
+        self.assertNotIn('Loaded v1', out)
+        self.assertIn('Balance: 53.00', out)
+
     def test_corrupt_database_is_not_overwritten(self):
-        self.db.write_bytes(b'not a database')
-        self.assertIn('original file preserved', self.run_cli([0], expected=1))
-        self.assertEqual(self.db.read_bytes(), b'not a database')
+        for invalid in (b'not a database', legacy_fixture()[:-1], legacy_fixture() + b'extra'):
+            self.db.write_bytes(invalid)
+            self.assertIn('original file preserved', self.run_cli([0], expected=1))
+            self.assertEqual(self.db.read_bytes(), invalid)
 
     def test_save_failure_rolls_back(self):
         missing = Path(self.temp.name) / 'missing' / 'pizza.db'
-        out = self.run_cli([1, 'Alice', '123', 'secret', 2, 1001, 'secret', 0], database=missing)
+        out = self.run_cli([1, 'Alice', PHONE, 'secret', 2, 1001, 'secret', 0], database=missing)
         self.assertIn('Change rolled back', out)
         self.assertIn('Invalid credentials', out)
         self.assertFalse(missing.exists())

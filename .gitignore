@@ -3,4 +3,6 @@ build/
 *.o
 *.db
 *.db.tmp
+*.db.bak
+*.db.bak.tmp
 __pycache__/

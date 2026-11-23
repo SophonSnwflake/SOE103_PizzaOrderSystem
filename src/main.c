@@ -9,6 +9,11 @@ static const char *database_path;
 
 static void begin_change(void) { before = database; }
 static void finish_change(void) {
+    if (input_command()) {
+        database = before;
+        input_clear_back();
+        return;
+    }
     if (!memcmp(&before, &database, sizeof database)) return;
     if (!storage_save(&database, database_path)) {
         database = before;
@@ -17,11 +22,11 @@ static void finish_change(void) {
 }
 static void customer_session(Customer *customer) {
     int action;
-    for (;;) {
+    while (input_command() != 2) {
         printf("\nAccount %d | %s | Balance: ", customer->id, customer->name);
         print_money(customer->balance);
-        puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  0 Logout");
-        action = read_int("> ", 0, 4);
+        puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  5 Change password  0 Logout");
+        action = read_int("> ", 0, 5);
         if (action <= 0) return;
         begin_change();
         switch (action) {
@@ -29,6 +34,7 @@ static void customer_session(Customer *customer) {
             case 2: order_history(&database, customer->id); break;
             case 3: deposit(customer); break;
             case 4: edit_profile(customer); break;
+            case 5: change_password(customer); break;
         }
         finish_change();
     }
@@ -40,15 +46,16 @@ static void manager_session(void) {
     if (!expected || !*expected) expected = "admin123";
     if (!read_text("Manager password: ", password, TEXT_LEN)) return;
     if (strcmp(password, expected)) { puts("Invalid credentials."); return; }
-    for (;;) {
-        puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  0 Logout");
-        action = read_int("> ", 0, 3);
+    while (input_command() != 2) {
+        puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  4 Order status  0 Logout");
+        action = read_int("> ", 0, 4);
         if (action <= 0) return;
         begin_change();
         switch (action) {
             case 1: manage_menu(&database); break;
             case 2: manage_customers(&database); break;
             case 3: sales_statistics(&database); break;
+            case 4: manage_order_status(&database); break;
         }
         finish_change();
     }
@@ -59,11 +66,13 @@ int main(int argc, char **argv) {
     if (argc > 2) { fprintf(stderr, "Usage: %s [database-file]\n", argv[0]); return 1; }
     database_path = argc == 2 ? argv[1] : "pizza.db";
     if (!storage_load(&database, database_path)) return 1;
-    puts("Pizza Ordering System - SOE103 baseline");
-    for (;;) {
+    puts("Pizza Ordering System - SOE103 v0.2");
+    puts("At ANY input: /back cancels the current operation; /exit quits safely.");
+    while (input_command() != 2) {
         puts("\n1 Register  2 Customer login  3 Manager login  4 View menu  0 Exit");
         action = read_int("> ", 0, 4);
-        if (action <= 0) break;
+        if (action < 0) { input_clear_back(); continue; }
+        if (action == 0) break;
         switch (action) {
             case 1:
                 begin_change(); register_customer(&database); finish_change(); break;
@@ -74,6 +83,7 @@ int main(int argc, char **argv) {
             case 3: manager_session(); break;
             case 4: show_menu(&database); break;
         }
+        input_clear_back();
     }
     puts("Goodbye.");
     return 0;
