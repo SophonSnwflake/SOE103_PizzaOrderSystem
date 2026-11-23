@@ -1,0 +1,80 @@
+#include "pizza.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Keep large fixed-capacity databases out of the stack. Single-process baseline. */
+static Database database, before;
+static const char *database_path;
+
+static void begin_change(void) { before = database; }
+static void finish_change(void) {
+    if (!memcmp(&before, &database, sizeof database)) return;
+    if (!storage_save(&database, database_path)) {
+        database = before;
+        puts("Change rolled back. Nothing from this operation was saved.");
+    } else puts("Changes saved.");
+}
+static void customer_session(Customer *customer) {
+    int action;
+    for (;;) {
+        printf("\nAccount %d | %s | Balance: ", customer->id, customer->name);
+        print_money(customer->balance);
+        puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  0 Logout");
+        action = read_int("> ", 0, 4);
+        if (action <= 0) return;
+        begin_change();
+        switch (action) {
+            case 1: place_order(&database, customer); break;
+            case 2: order_history(&database, customer->id); break;
+            case 3: deposit(customer); break;
+            case 4: edit_profile(customer); break;
+        }
+        finish_change();
+    }
+}
+static void manager_session(void) {
+    char password[TEXT_LEN];
+    const char *expected = getenv("PIZZA_MANAGER_PASSWORD");
+    int action;
+    if (!expected || !*expected) expected = "admin123";
+    if (!read_text("Manager password: ", password, TEXT_LEN)) return;
+    if (strcmp(password, expected)) { puts("Invalid credentials."); return; }
+    for (;;) {
+        puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  0 Logout");
+        action = read_int("> ", 0, 3);
+        if (action <= 0) return;
+        begin_change();
+        switch (action) {
+            case 1: manage_menu(&database); break;
+            case 2: manage_customers(&database); break;
+            case 3: sales_statistics(&database); break;
+        }
+        finish_change();
+    }
+}
+int main(int argc, char **argv) {
+    int action;
+    Customer *customer;
+    if (argc > 2) { fprintf(stderr, "Usage: %s [database-file]\n", argv[0]); return 1; }
+    database_path = argc == 2 ? argv[1] : "pizza.db";
+    if (!storage_load(&database, database_path)) return 1;
+    puts("Pizza Ordering System - SOE103 baseline");
+    for (;;) {
+        puts("\n1 Register  2 Customer login  3 Manager login  4 View menu  0 Exit");
+        action = read_int("> ", 0, 4);
+        if (action <= 0) break;
+        switch (action) {
+            case 1:
+                begin_change(); register_customer(&database); finish_change(); break;
+            case 2:
+                customer = login_customer(&database);
+                if (customer) customer_session(customer);
+                break;
+            case 3: manager_session(); break;
+            case 4: show_menu(&database); break;
+        }
+    }
+    puts("Goodbye.");
+    return 0;
+}
