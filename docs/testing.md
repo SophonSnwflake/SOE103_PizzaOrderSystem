@@ -2,14 +2,20 @@
 
 ## 执行方法
 
-编译后运行 `python tests/test_cli.py build/pizza.exe`。
-测试使用 Python 标准库 unittest，通过 stdin 操作真实程序。
-所有数据库与备份均位于独立临时目录，不会修改用户的演示数据。
-店长测试密码固定为 `admin123`。
+在 macOS 或 Linux 上运行 `make test`，会构建主程序和 C 模块测试，再运行 Python 集成测试。测试脚本使用临时目录中的数据库与备份，并为每个用例固定演示店长密码。
 
-本次 v0.2 验证环境：Windows x64、MSVC 14.51，C11、`/W4 /WX` 编译通过。
-**22 项自动化集成测试全部通过**。下载包包含已验证的可执行文件 `build/pizza.exe`。
-GCC 编译命令已提供，本次未在本地 GCC 环境执行。
+在有 GCC 的 Windows PowerShell 中，可从项目根目录运行以下命令：
+
+```powershell
+./build.ps1
+gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/test_modules.c src/pricing.c src/statistics.c src/utils.c -o build/test_modules.exe
+./build/test_modules.exe
+python tests/test_cli.py build/pizza.exe
+```
+
+本次修改在 macOS 上验证了两组 C 模块测试和 26 项命令行集成测试。之前 v0.2.0 的 Windows 验证记录见更新日志。
+
+C 计价测试覆盖正常小计、数量上下限、金额恰达上限和溢出前拒绝。C 统计测试分别核对全部订单、单日和空日期范围的订单数、销量、收入及各口味计数。
 
 ## 自动化覆盖
 
@@ -35,6 +41,10 @@ GCC 编译命令已提供，本次未在本地 GCC 环境执行。
 20. v1 文件的账号、余额、订单迁移正确，仅读取不落盘，首次修改生成 v2 并备份 v1。
 21. 损坏、截断和带额外尾部数据的文件不被覆盖。
 22. 保存目录不存在时回滚本次内存修改。
+23. 依次删除中间、第一、最后和唯一一项，核对每一步的总额，空购物车不扣款。
+24. 从余额不足的购物车删除一项，以恰好的余额付款，重启核对明细、销售额及口味销量。
+25. 付款时备份写入失败，无成功提示，原数据库逐字节不变。重启后仍可用原余额重试。
+26. 第二位顾客看不到首位顾客的订单。口味改名并下架后，仍以同一 ID 联结历史销量。
 
 参数化取消测试在每次运行中重复覆盖多个提示位置，不仅是主菜单。
 测试顾客由脚本创建：`1001 / secret`，并使用虚构电话号码。

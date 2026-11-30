@@ -9,8 +9,13 @@ build/pizza.exe: $(SOURCES) include/pizza.h
 	mkdir -p build
 	$(CC) $(CFLAGS) $(SOURCES) -o $@
 
-test: all
+build/test_modules.exe: tests/test_modules.c src/pricing.c src/statistics.c src/utils.c include/pizza.h
+	mkdir -p build
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@
+
+test: all build/test_modules.exe
+	./build/test_modules.exe
 	python tests/test_cli.py build/pizza.exe
 
 clean:
-	$(RM) build/pizza.exe
+	$(RM) build/pizza.exe build/test_modules.exe

@@ -90,6 +90,69 @@ class PizzaTests(unittest.TestCase):
         self.assertIn('Paid orders: 1', out)
         self.assertIn('Pizzas sold: 3', out)
         self.assertIn('Revenue: 83.00', out)
+        self.assertIn('9 | Margherita | 2 pizzas', out)
+        self.assertIn('10 | BBQ Chicken | 1 pizzas', out)
+
+    def test_remove_first_middle_last_and_only_item(self):
+        self.register()
+        # Four distinct toppings. Revisit the summary after every deletion.
+        out = self.run_cli([2, 1001, 'secret', 3, 200, 1,
+                            1, 3, 7, 1, 1, 1, 3, 8, 1, 1,
+                            1, 3, 9, 1, 1, 1, 3, 10, 1, 0,
+                            2, 2, 2, 1, 2, 2, 2, 1, 2, 0, 0])
+        summaries = out.split('ORDER SUMMARY')[1:]
+        for summary, totals in zip(summaries, ['106.00', '80.00', '52.00', '24.00']):
+            self.assertIn('Total: ' + totals, summary)
+        self.assertEqual(len(summaries), 4)
+        self.assertIn('1. Thin and Crispy / 10 inch / Margherita', summaries[-1])
+        self.assertIn('Cart is empty', out)
+        self.assertIn('No orders yet', out)
+        self.assertIn('Balance: 200.00', out)
+        self.assertNotIn(' paid.', out)
+
+    def test_remove_item_to_afford_order_and_confirm(self):
+        self.register()
+        out = self.run_cli([2, 1001, 'secret', 3, 62, 1,
+                            1, 4, 8, 2, 1, 1, 3, 9, 1, 0, 2, 2, 1, 0, 0])
+        self.assertIn('Insufficient balance', out)
+        self.assertIn('Order #1 paid', out)
+        history = self.run_cli([2, 1001, 'secret', 2, 0, 3, 'admin123', 3, 1, 0, 0])
+        self.assertIn('Balance: 0.00', history)
+        self.assertIn('Hawaiian | qty 2 | unit 31.00 | total 62.00', history)
+        self.assertNotIn('Margherita | qty', history)
+        self.assertIn('Paid orders: 1', history)
+        self.assertIn('Revenue: 62.00', history)
+        self.assertIn('8 | Hawaiian | 2 pizzas', history)
+
+    def test_failed_payment_has_no_receipt_and_can_be_retried(self):
+        self.register()
+        self.run_cli([2, 1001, 'secret', 3, 100, 0, 0])
+        original = self.db.read_bytes()
+        blocked = Path(str(self.db) + '.bak.tmp')
+        blocked.mkdir()
+        pay = [2, 1001, 'secret', 1, 1, 3, 9, 2, 0, 1, 0, 0]
+        out = self.run_cli(pay)
+        self.assertIn('Change rolled back', out)
+        self.assertNotIn(' paid.', out)
+        self.assertNotIn('Balance after payment:', out)
+        self.assertEqual(self.db.read_bytes(), original)
+        history = self.run_cli([2, 1001, 'secret', 2, 0, 0])
+        self.assertIn('Balance: 100.00', history)
+        self.assertIn('No orders yet', history)
+        blocked.rmdir()
+        self.assertIn('Order #1 paid', self.run_cli(pay))
+        self.assertIn('Balance: 52.00', self.run_cli([2, 1001, 'secret', 0, 0]))
+
+    def test_history_is_private_and_retired_topping_keeps_sales(self):
+        self.buy()
+        self.run_cli([1, 'Bob', PHONE, 'other', 0])
+        bob = self.run_cli([2, 1002, 'other', 2, 0, 0])
+        self.assertIn('No orders yet', bob)
+        self.assertNotIn('Margherita | qty', bob)
+        sales = self.run_cli([3, 'admin123', 1, 2, 9, 'Classic Cheese', '12.00',
+                              1, 3, 9, 1, 3, 1, 0, 0])
+        self.assertIn('9 | Classic Cheese | 2 pizzas', sales)
+        self.assertIn('Revenue: 48.00', sales)
 
     def test_insufficient_funds_and_bad_inputs(self):
         self.register()
@@ -217,7 +280,7 @@ class PizzaTests(unittest.TestCase):
         cart = [2, 1001, 'secret', 1]
         # Every first-item input, add-another prompt, second-item input and checkout.
         prefixes += [cart + p for p in ([], [1], [1, 3], [1, 3, 9],
-                     [1, 3, 9, 1], [1, 3, 9, 1, 0],
+                     [1, 3, 9, 1], [1, 3, 9, 1, 0], [1, 3, 9, 1, 0, 2],
                      [1, 3, 9, 1, 1], [1, 3, 9, 1, 1, 2],
                      [1, 3, 9, 1, 1, 2, 4], [1, 3, 9, 1, 1, 2, 4, 10],
                      [1, 3, 9, 1, 1, 2, 4, 10, 1],

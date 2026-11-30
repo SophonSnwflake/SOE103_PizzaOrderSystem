@@ -5,10 +5,27 @@
 static int in_range(const Order *o, const char *start, const char *end) {
     return !start[0] || (strncmp(o->created, start, 10) >= 0 && strncmp(o->created, end, 10) <= 0);
 }
+SalesSummary summarize_sales(const Database *db, const char *start, const char *end) {
+    SalesSummary summary = {0};
+    int i, j;
+    for (i = 0; i < db->order_count; ++i) {
+        const Order *order = &db->orders[i];
+        if (!in_range(order, start, end)) continue;
+        ++summary.order_count;
+        summary.revenue += order->total;
+        for (j = 0; j < order->item_count; ++j) {
+            const OrderItem *item = &order->items[j];
+            int topping_id = item->option_ids[2];
+            summary.sold_by_option[topping_id - 1] += item->quantity;
+            summary.pizzas += item->quantity;
+        }
+    }
+    return summary;
+}
 void sales_statistics(const Database *db) {
     char start[TEXT_LEN] = "", end[TEXT_LEN] = "";
-    long long revenue = 0;
-    int pizzas = 0, count = 0, i, j, k, mode;
+    SalesSummary summary;
+    int i, mode;
     mode = read_int("Statistics: 1 All time, 2 Date range, 0 Back: ", 0, 2);
     if (mode <= 0) return;
     if (mode == 2) {
@@ -20,26 +37,14 @@ void sales_statistics(const Database *db) {
         }
         printf("Sales from %s through %s (local order date)\n", start, end);
     }
-    for (i = 0; i < db->order_count; ++i) {
-        const Order *o = &db->orders[i];
-        if (!in_range(o, start, end)) continue;
-        revenue += o->total;
-        ++count;
-        for (j = 0; j < o->item_count; ++j) pizzas += o->items[j].quantity;
-    }
+    summary = summarize_sales(db, start, end);
     printf("Paid orders: %d\nPizzas sold: %d\nRevenue: %lld.%02lld\n",
-        count, pizzas, revenue / 100, revenue % 100);
+        summary.order_count, summary.pizzas, summary.revenue / 100, summary.revenue % 100);
     puts("Topping sales (includes off-sale options):");
     for (i = 0; i < db->option_count; ++i) {
-        int quantity = 0;
-        if (db->options[i].kind != 3) continue;
-        for (j = 0; j < db->order_count; ++j) {
-            const Order *o = &db->orders[j];
-            if (!in_range(o, start, end)) continue;
-            for (k = 0; k < o->item_count; ++k)
-                if (o->items[k].option_ids[2] == db->options[i].id)
-                    quantity += o->items[k].quantity;
-        }
-        printf("%d | %s | %d pizzas\n", db->options[i].id, db->options[i].name, quantity);
+        const MenuOption *option = &db->options[i];
+        if (option->kind == 3)
+            printf("%d | %s | %d pizzas\n", option->id, option->name,
+                   summary.sold_by_option[option->id - 1]);
     }
 }

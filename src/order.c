@@ -19,10 +19,10 @@ void deposit(Customer *c) {
     c->balance += amount;
     printf("Balance: "); print_money(c->balance); puts("");
 }
-static int collect_item(Database *db, OrderItem *item) {
-    int kind, id;
+static int collect_item(const Database *db, OrderItem *item) {
+    int prices[3], kind, id;
     for (kind = 1; kind <= 3; ++kind) {
-        MenuOption *o;
+        const MenuOption *o;
         for (;;) {
             printf("Select category %d (0 cancels the whole cart).\n", kind);
             id = read_int("Option ID: ", 0, MAX_OPTIONS);
@@ -32,34 +32,71 @@ static int collect_item(Database *db, OrderItem *item) {
             if (!o->active || o->kind != kind) { puts("Wrong category or inactive option."); continue; }
             break;
         }
-        if (o->price > MONEY_LIMIT - item->unit_price) {
-            puts("Price exceeds supported limit."); return 0;
-        }
-        item->unit_price += o->price;
+        prices[kind - 1] = o->price;
         item->option_ids[kind - 1] = id;
         strcpy(item->choices[kind - 1], o->name);
     }
-    item->quantity = read_int("Quantity (1-20, 0 cancels the whole cart): ", 0, 20);
+    item->quantity = read_int("Quantity (1-20, 0 cancels the whole cart): ", 0, MAX_QUANTITY);
     if (item->quantity <= 0) return 0;
-    if (item->unit_price > MONEY_LIMIT / item->quantity) {
+    if (!price_item(prices, item->quantity, &item->unit_price, &item->total)) {
         puts("Order total exceeds supported limit."); return 0;
     }
-    item->total = item->unit_price * item->quantity;
     return 1;
 }
-void place_order(Database *db, Customer *c) {
+/* The cart is local to checkout. Removing an item never edits a paid order. */
+static int confirm_cart(Order *cart, int balance) {
+    while (cart->item_count > 0) {
+        int i, action, line;
+        puts("\nORDER SUMMARY");
+        for (i = 0; i < cart->item_count; ++i) {
+            printf("%d. ", i + 1);
+            print_item(&cart->items[i]);
+        }
+        printf("Total: "); print_money(cart->total);
+        printf(" | Current balance: "); print_money(balance); puts("");
+        if (cart->total > balance) {
+            puts("Insufficient balance.");
+            if (cart->item_count == 1) {
+                puts("Cart cancelled. Deposit money before ordering again.");
+                return 0;
+            }
+            action = read_int("2 Remove item, 0 Cancel whole cart: ", 0, 2);
+            if (action <= 0) return 0;
+            if (action == 1) continue;
+        } else {
+            printf("Projected balance: "); print_money(balance - cart->total); puts("");
+            action = read_int("Confirm payment? 1 Yes, 2 Remove item, 0 Cancel whole cart: ", 0, 2);
+            if (action <= 0) return 0;
+            if (action == 1) return 1;
+        }
+        line = read_int("Item number to remove (0 Review cart): ", 0, cart->item_count);
+        if (line < 0) return 0;
+        if (line == 0) continue;
+        for (i = line - 1; i + 1 < cart->item_count; ++i)
+            cart->items[i] = cart->items[i + 1];
+        --cart->item_count;
+        memset(&cart->items[cart->item_count], 0, sizeof cart->items[0]);
+        cart->total = 0;
+        for (i = 0; i < cart->item_count; ++i)
+            cart->total += cart->items[i].total;
+    }
+    puts("Cart is empty. No order placed.");
+    return 0;
+}
+
+int place_order(Database *db, Customer *c) {
     Order order = {0};
-    int more, i;
+    int more;
     time_t now;
     struct tm *local;
-    if (db->order_count == MAX_ORDERS) { puts("Order capacity reached."); return; }
+    if (db->order_count == MAX_ORDERS) { puts("Order capacity reached."); return 0; }
     do {
         OrderItem *item = &order.items[order.item_count];
         show_menu(db);
         printf("\nCart item %d of %d\n", order.item_count + 1, MAX_ITEMS);
-        if (!collect_item(db, item)) return;
+        if (!collect_item(db, item)) return 0;
         if (item->total > MONEY_LIMIT - order.total) {
-            puts("Order total exceeds supported limit."); return;
+            puts("Order total exceeds supported limit."); return 0;
         }
         order.total += item->total;
         ++order.item_count;
@@ -67,20 +104,12 @@ void place_order(Database *db, Customer *c) {
             puts("Cart is full; proceeding to checkout."); break;
         }
         more = read_int("Add another pizza combination? 1 Yes, 0 Checkout: ", 0, 1);
-        if (more < 0) return;
+        if (more < 0) return 0;
     } while (more == 1);
-    puts("\nORDER SUMMARY");
-    for (i = 0; i < order.item_count; ++i) {
-        printf("%d. ", i + 1); print_item(&order.items[i]);
-    }
-    printf("Total: "); print_money(order.total);
-    printf(" | Current balance: "); print_money(c->balance); puts("");
-    if (order.total > c->balance) { puts("Insufficient balance. Deposit money first."); return; }
-    printf("Balance after payment: "); print_money(c->balance - order.total); puts("");
-    if (read_int("Confirm payment? 1 Yes, 0 Cancel whole cart: ", 0, 1) != 1) return;
+    if (!confirm_cart(&order, c->balance)) return 0;
     now = time(NULL); local = localtime(&now);
     if (!local || !strftime(order.created, TEXT_LEN, "%Y-%m-%d %H:%M:%S", local)) {
-        puts("Cannot determine order time."); return;
+        puts("Cannot determine order time."); return 0;
     }
     order.id = db->order_count + 1;
     order.customer_id = c->id;
@@ -88,7 +117,7 @@ void place_order(Database *db, Customer *c) {
     /* Balance and every cart item are committed together by the caller. */
     c->balance -= order.total;
     db->orders[db->order_count++] = order;
-    printf("Order #%d paid. Status: Pending.\n", order.id);
+    return order.id;
 }
 void order_history(const Database *db, int customer_id) {
     int i, j, count = 0;

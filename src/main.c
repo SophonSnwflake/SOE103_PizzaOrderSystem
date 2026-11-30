@@ -8,21 +8,25 @@ static Database database, before;
 static const char *database_path;
 
 static void begin_change(void) { before = database; }
-static void finish_change(void) {
+static int finish_change(void) {
     if (input_command()) {
         database = before;
         input_clear_back();
-        return;
+        return 0;
     }
-    if (!memcmp(&before, &database, sizeof database)) return;
+    if (!memcmp(&before, &database, sizeof database)) return 0;
     if (!storage_save(&database, database_path)) {
         database = before;
         puts("Change rolled back. Nothing from this operation was saved.");
-    } else puts("Changes saved.");
+        return 0;
+    }
+    puts("Changes saved.");
+    return 1;
 }
 static void customer_session(Customer *customer) {
     int action;
     while (input_command() != 2) {
+        int order_id = 0;
         printf("\nAccount %d | %s | Balance: ", customer->id, customer->name);
         print_money(customer->balance);
         puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  5 Change password  0 Logout");
@@ -30,13 +34,18 @@ static void customer_session(Customer *customer) {
         if (action <= 0) return;
         begin_change();
         switch (action) {
-            case 1: place_order(&database, customer); break;
+            case 1: order_id = place_order(&database, customer); break;
             case 2: order_history(&database, customer->id); break;
             case 3: deposit(customer); break;
             case 4: edit_profile(customer); break;
             case 5: change_password(customer); break;
         }
-        finish_change();
+        if (finish_change() && order_id) {
+            printf("Order #%d paid. Status: Pending.\n", order_id);
+            printf("Balance after payment: ");
+            print_money(customer->balance);
+            puts("");
+        }
     }
 }
 static void manager_session(void) {

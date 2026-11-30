@@ -55,7 +55,7 @@ int database_valid(const Database *db) {
         if (!date_valid(date)) return 0;
         for (j = 0; j < o->item_count; ++j) {
             const OrderItem *item = &o->items[j];
-            if (item->quantity < 1 || item->quantity > 20 || item->unit_price < 0 ||
+            if (item->quantity < 1 || item->quantity > MAX_QUANTITY || item->unit_price < 0 ||
                 item->unit_price > MONEY_LIMIT / item->quantity ||
                 item->total != item->unit_price * item->quantity ||
                 item->total > MONEY_LIMIT - total) return 0;

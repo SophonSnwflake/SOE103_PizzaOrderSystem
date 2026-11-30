@@ -5,6 +5,7 @@
 #define MAX_OPTIONS 64
 #define MAX_ORDERS 1000
 #define MAX_ITEMS 10
+#define MAX_QUANTITY 20
 #define TEXT_LEN 64
 #define MONEY_LIMIT 100000000
 
@@ -58,8 +59,18 @@ void edit_profile(Customer *customer);
 void change_password(Customer *customer);
 void show_menu(const Database *db);
 void manage_menu(Database *db);
+typedef struct {
+    int order_count, pizzas, sold_by_option[MAX_OPTIONS];
+    long long revenue;
+} SalesSummary;
+
+/* Prices are in cents. Outputs are set only on success. */
+int price_item(const int prices[3], int quantity, int *unit_price, int *subtotal);
+/* An empty start date selects all paid orders. Otherwise both dates are inclusive. */
+SalesSummary summarize_sales(const Database *db, const char *start, const char *end);
 void deposit(Customer *customer);
-void place_order(Database *db, Customer *customer);
+/* Returns the staged order ID, or zero if no payment was requested. */
+int place_order(Database *db, Customer *customer);
 void order_history(const Database *db, int customer_id);
 void manage_order_status(Database *db);
 void sales_statistics(const Database *db);
