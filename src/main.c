@@ -21,6 +21,11 @@ static int finish_change(void) {
         return 0;
     }
     puts("Changes saved.");
+    /* Both registration menus append one customer to the database. */
+    if (database.customer_count > before.customer_count) {
+        const Customer *created = &database.customers[database.customer_count - 1];
+        printf("Created account %d.\n", created->id);
+    }
     return 1;
 }
 static void customer_session(Customer *customer) {
@@ -43,7 +48,9 @@ static void customer_session(Customer *customer) {
             case 4: edit_profile(customer); break;
             case 5: change_password(customer); break;
         }
-        if (finish_change() && order_id) {
+        if (!finish_change()) continue;
+        if (action == 5) puts("Password changed.");
+        if (order_id) {
             printf("Order #%d paid. Status: Pending.\n", order_id);
             printf("Balance after payment: ");
             print_money(customer->balance);

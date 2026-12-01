@@ -345,6 +345,42 @@ class PizzaTests(unittest.TestCase):
         self.assertIn('Balance: 0.00', self.run_cli([2, 1001, 'secret', 0, 0], database=backup))
         self.assertIn('Balance: 10.00', self.run_cli([2, 1001, 'secret', 0, 0]))
 
+    def test_registration_receipt_requires_saved_account(self):
+        self.register()
+        original = self.db.read_bytes()
+        blocked = Path(str(self.db) + '.bak.tmp')
+        blocked.mkdir()
+        for entry in ([1], [3, 'admin123', 2, 1]):
+            with self.subTest(entry=entry):
+                out = self.run_cli([*entry, 'Bob', PHONE, 'demo', '/exit'])
+                self.assertIn('Change rolled back', out)
+                self.assertNotIn('Created account', out)
+                self.assertEqual(original, self.db.read_bytes())
+                login = self.run_cli([2, 1002, 'demo', 0])
+                self.assertIn('Invalid credentials', login)
+        blocked.rmdir()
+        out = self.run_cli([3, 'admin123', 2, 1, 'Bob', PHONE, 'demo', 0, 0])
+        self.assertLess(out.index('Changes saved.'), out.index('Created account 1002.'))
+        self.assertIn('Account 1002 | Bob', self.run_cli([2, 1002, 'demo', 0, 0]))
+
+    def test_password_receipt_requires_saved_password(self):
+        self.register()
+        original = self.db.read_bytes()
+        blocked = Path(str(self.db) + '.bak.tmp')
+        blocked.mkdir()
+        change = [2, 1001, 'secret', 5, 'secret', 'newpass', 'newpass', 0, 0]
+        out = self.run_cli(change)
+        self.assertIn('Change rolled back', out)
+        self.assertNotIn('Password changed.', out)
+        self.assertEqual(original, self.db.read_bytes())
+        self.assertIn('Invalid credentials', self.run_cli([2, 1001, 'newpass', 0]))
+        self.assertIn('Account 1001 | Alice', self.run_cli([2, 1001, 'secret', 0, 0]))
+        blocked.rmdir()
+        out = self.run_cli(change)
+        self.assertLess(out.index('Changes saved.'), out.index('Password changed.'))
+        self.assertIn('Account 1001 | Alice', self.run_cli([2, 1001, 'newpass', 0, 0]))
+        self.assertIn('Invalid credentials', self.run_cli([2, 1001, 'secret', 0]))
+
     def test_backup_failure_rolls_back_without_touching_primary(self):
         self.register()
         original = self.db.read_bytes()

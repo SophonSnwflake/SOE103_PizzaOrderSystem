@@ -18,7 +18,6 @@ void register_customer(Database *db) {
     c.id = db->customer_count + 1001;
     c.active = 1;
     db->customers[db->customer_count++] = c;
-    printf("Created account %d.\n", c.id);
 }
 Customer *login_customer(Database *db) {
     char password[TEXT_LEN];
@@ -46,7 +45,6 @@ void change_password(Customer *c) {
     if (strcmp(next, confirm)) { puts("Passwords do not match; no change made."); return; }
     if (!strcmp(current, next)) { puts("New password must differ from the old password."); return; }
     strcpy(c->password, next);
-    puts("Password changed.");
 }
 void manage_customers(Database *db) {
     int i, action, id;
