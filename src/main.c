@@ -32,10 +32,13 @@ static void customer_session(Customer *customer) {
         puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  5 Change password  0 Logout");
         action = read_int("> ", 0, 5);
         if (action <= 0) return;
+        if (action == 2) {
+            order_history(&database, customer->id);
+            continue;
+        }
         begin_change();
         switch (action) {
             case 1: order_id = place_order(&database, customer); break;
-            case 2: order_history(&database, customer->id); break;
             case 3: deposit(customer); break;
             case 4: edit_profile(customer); break;
             case 5: change_password(customer); break;
@@ -59,11 +62,15 @@ static void manager_session(void) {
         puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  4 Order status  0 Logout");
         action = read_int("> ", 0, 4);
         if (action <= 0) return;
+        if (action == 3) {
+            sales_statistics(&database);
+            input_clear_back();
+            continue;
+        }
         begin_change();
         switch (action) {
             case 1: manage_menu(&database); break;
             case 2: manage_customers(&database); break;
-            case 3: sales_statistics(&database); break;
             case 4: manage_order_status(&database); break;
         }
         finish_change();

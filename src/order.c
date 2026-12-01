@@ -17,7 +17,6 @@ void deposit(Customer *c) {
     if (amount < 0) return;
     if (amount > MONEY_LIMIT - c->balance) { puts("Balance limit exceeded."); return; }
     c->balance += amount;
-    printf("Balance: "); print_money(c->balance); puts("");
 }
 static int collect_item(const Database *db, OrderItem *item) {
     int prices[3], kind, id;
@@ -43,6 +42,17 @@ static int collect_item(const Database *db, OrderItem *item) {
     }
     return 1;
 }
+/* index refers to an existing row in the unpaid cart. */
+static void remove_cart_item(Order *cart, int index) {
+    int i;
+    cart->total -= cart->items[index].total;
+    for (i = index; i < cart->item_count - 1; ++i)
+        cart->items[i] = cart->items[i + 1];
+    --cart->item_count;
+    /* The database writes the entire fixed-size array, including unused rows. */
+    memset(&cart->items[cart->item_count], 0, sizeof cart->items[0]);
+}
+
 /* The cart is local to checkout. Removing an item never edits a paid order. */
 static int confirm_cart(Order *cart, int balance) {
     while (cart->item_count > 0) {
@@ -72,13 +82,7 @@ static int confirm_cart(Order *cart, int balance) {
         line = read_int("Item number to remove (0 Review cart): ", 0, cart->item_count);
         if (line < 0) return 0;
         if (line == 0) continue;
-        for (i = line - 1; i + 1 < cart->item_count; ++i)
-            cart->items[i] = cart->items[i + 1];
-        --cart->item_count;
-        memset(&cart->items[cart->item_count], 0, sizeof cart->items[0]);
-        cart->total = 0;
-        for (i = 0; i < cart->item_count; ++i)
-            cart->total += cart->items[i].total;
+        remove_cart_item(cart, line - 1);
     }
     puts("Cart is empty. No order placed.");
     return 0;

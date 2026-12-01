@@ -350,6 +350,8 @@ class PizzaTests(unittest.TestCase):
         original = self.db.read_bytes()
         Path(str(self.db) + '.bak').mkdir()
         out = self.run_cli([2, 1001, 'secret', 3, 10, 0, 0])
+        self.assertNotIn('Balance: 10.00', out)
+        self.assertIn('Balance: 0.00', self.run_cli([2, 1001, 'secret', 0, 0]))
         self.assertIn('Change rolled back', out)
         self.assertEqual(self.db.read_bytes(), original)
         self.assertFalse(Path(str(self.db) + '.tmp').exists())
