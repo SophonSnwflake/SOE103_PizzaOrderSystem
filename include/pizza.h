@@ -38,6 +38,7 @@ typedef struct {
 } Database;
 
 int read_text(const char *prompt, char *out, int capacity);
+int read_name(const char *prompt, char *out);
 int read_int(const char *prompt, int low, int high);
 int read_money(const char *prompt, int minimum);
 int read_phone(const char *prompt, char *out);
@@ -52,13 +53,22 @@ int storage_load(Database *db, const char *path);
 int storage_save(const Database *db, const char *path);
 int database_valid(const Database *db);
 Customer *find_customer(Database *db, int id);
+/* The CLI validates these fields before passing them to the model. */
+int update_customer_profile(Customer *customer, const char *name, const char *phone);
+int customer_can_be_removed(const Customer *customer);
 void register_customer(Database *db);
 Customer *login_customer(Database *db);
-void manage_customers(Database *db);
-void edit_profile(Customer *customer);
+/* [2] The CLI handlers return any message to print after a successful save. */
+const char *manage_customers(Database *db);
+const char *edit_profile(Customer *customer);
 void change_password(Customer *customer);
+const char *menu_category_name(int kind);
+void show_menu_category(const Database *db, int kind);
 void show_menu(const Database *db);
-void manage_menu(Database *db);
+/* Name and price are validated by the CLI before updating the option. */
+int update_menu_option(MenuOption *option, const char *name, int price);
+int menu_can_take_off_sale(const Database *db, const MenuOption *option);
+const char *manage_menu(Database *db);
 typedef struct {
     int order_count, pizzas, sold_by_option[MAX_OPTIONS];
     long long revenue;
@@ -72,6 +82,7 @@ void deposit(Customer *customer);
 /* Returns the staged order ID, or zero if no payment was requested. */
 int place_order(Database *db, Customer *customer);
 void order_history(const Database *db, int customer_id);
-void manage_order_status(Database *db);
+const char *order_status_name(int status);
+const Order *manage_order_status(Database *db);
 void sales_statistics(const Database *db);
 #endif

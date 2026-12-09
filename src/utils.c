@@ -31,6 +31,16 @@ int read_text(const char *prompt, char *out, int capacity) {
         puts("Input cannot be empty.");
     }
 }
+
+/* [3] Require visible content when collecting customer and menu names. */
+int read_name(const char *prompt, char *out) {
+    while (read_text(prompt, out, TEXT_LEN)) {
+        if (out[strspn(out, " \t\r\n\v\f")]) return 1;
+        puts("Name cannot contain only whitespace.");
+    }
+    return 0;
+}
+
 int read_int(const char *prompt, int low, int high) {
     char line[128], *end;
     long value;

@@ -2,20 +2,21 @@
 
 ## 执行方法
 
-在 macOS 或 Linux 上运行 `make test`，会构建主程序和 C 模块测试，再运行 Python 集成测试。测试脚本使用临时目录中的数据库与备份，并为每个用例固定演示店长密码。
+在 macOS 或 Linux 上运行 `make test`，会构建主程序和 C 模块测试，再运行 Python 集成测试。如果 Python 命令为 `python3`，运行 `make test PYTHON=python3`。集成测试使用临时数据库与备份，并为每个用例固定演示店长密码。
 
 在有 GCC 的 Windows PowerShell 中，可从项目根目录运行以下命令：
 
 ```powershell
 ./build.ps1
-gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/test_modules.c src/pricing.c src/statistics.c src/utils.c -o build/test_modules.exe
+gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/test_modules.c src/account.c src/menu.c src/pricing.c src/statistics.c src/utils.c -o build/test_modules.exe
 ./build/test_modules.exe
 python tests/test_cli.py build/pizza.exe
 ```
 
-本次修改在 macOS 上验证了两组 C 模块测试和 28 项命令行集成测试。之前 v0.2.0 的 Windows 验证记录见更新日志。
+2026-12-09 在 Windows x64 上使用 MinGW-w64 GCC 8.1.0 验证了默认 PowerShell 构建，以及 Make 的 4 组 C 模块测试和 31 项命令行集成测试。较早版本的验证记录见 [更新日志](../CHANGELOG.md)。
 
 C 计价测试覆盖正常小计、数量上下限、金额恰达上限和溢出前拒绝。C 统计测试分别核对全部订单、单日和空日期范围的订单数、销量、收入及各口味计数。
+顾客与菜单模块测试覆盖资料和价格更新、重复编辑、删除有余额的账户，以及每类保留一个在售选项的规则。
 
 ## 自动化覆盖
 
@@ -47,6 +48,9 @@ C 计价测试覆盖正常小计、数量上下限、金额恰达上限和溢出
 26. 第二位顾客看不到首位顾客的订单。口味改名并下架后，仍以同一 ID 联结历史销量。
 27. 顾客或店长开户时模拟备份失败，检查不显示新账号，重启登录失败，重试后获得正确账号。
 28. 改密保存失败时检查不显示成功，重启后旧密码有效；恢复写入后重试，只有新密码可用。
+29. 注册、编辑资料和新增菜单选项时拒绝纯空白名称。
+30. 点餐逐类显示在售选项，并用类别名称提示下一步。
+31. 模拟资料、账户、菜单和订单状态保存失败，检查没有成功提示且数据库及备份未变，恢复写入后成功重试。
 
 参数化取消测试在每次运行中重复覆盖多个提示位置，不仅是主菜单。
 测试顾客由脚本创建：`1001 / secret`，并使用虚构电话号码。

@@ -51,9 +51,46 @@ static void test_sales(void) {
     assert(summary.sold_by_option[8] == 0 && summary.sold_by_option[9] == 0);
 }
 
+static void test_customer_rules(void) {
+    Customer customer = {0};
+    customer.id = 1001;
+    customer.active = 1;
+    customer.balance = 2500;
+    strcpy(customer.password, "test-password");
+
+    assert(update_customer_profile(&customer, "Alice", "12345678"));
+    assert(!update_customer_profile(&customer, "Alice", "12345678"));
+    assert(!strcmp(customer.name, "Alice") && !strcmp(customer.phone, "12345678"));
+    assert(customer.id == 1001 && customer.balance == 2500);
+    assert(!strcmp(customer.password, "test-password"));
+    assert(!customer_can_be_removed(&customer));
+    customer.balance = 0;
+    assert(customer_can_be_removed(&customer));
+    customer.active = 0;
+    assert(!customer_can_be_removed(&customer));
+}
+
+static void test_menu_rules(void) {
+    static Database db;
+    MenuOption *first = &db.options[0];
+
+    defaults(&db);
+    assert(update_menu_option(first, "Crispy", 150));
+    assert(!update_menu_option(first, "Crispy", 150));
+    assert(first->id == 1 && first->kind == 1 && first->active);
+    assert(!strcmp(first->name, "Crispy") && first->price == 150);
+    assert(menu_can_take_off_sale(&db, first));
+
+    /* Options from other categories cannot replace the last active crust. */
+    db.options[1].active = 0;
+    assert(!menu_can_take_off_sale(&db, first));
+}
+
 int main(void) {
     test_pricing();
     test_sales();
-    puts("Pricing and sales module tests passed.");
+    test_customer_rules();
+    test_menu_rules();
+    puts("Pricing, sales, customer and menu module tests passed.");
     return 0;
 }

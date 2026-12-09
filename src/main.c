@@ -32,6 +32,7 @@ static void customer_session(Customer *customer) {
     int action;
     while (input_command() != 2) {
         int order_id = 0;
+        const char *saved_message = NULL;
         printf("\nAccount %d | %s | Balance: ", customer->id, customer->name);
         print_money(customer->balance);
         puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  5 Change password  0 Logout");
@@ -45,10 +46,12 @@ static void customer_session(Customer *customer) {
         switch (action) {
             case 1: order_id = place_order(&database, customer); break;
             case 3: deposit(customer); break;
-            case 4: edit_profile(customer); break;
+            case 4: saved_message = edit_profile(customer); break;
             case 5: change_password(customer); break;
         }
+        /* [2] Print customer confirmations only after the save succeeds. */
         if (!finish_change()) continue;
+        if (saved_message) puts(saved_message);
         if (action == 5) puts("Password changed.");
         if (order_id) {
             printf("Order #%d paid. Status: Pending.\n", order_id);
@@ -66,6 +69,8 @@ static void manager_session(void) {
     if (!read_text("Manager password: ", password, TEXT_LEN)) return;
     if (strcmp(password, expected)) { puts("Invalid credentials."); return; }
     while (input_command() != 2) {
+        const char *saved_message = NULL;
+        const Order *changed_order = NULL;
         puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  4 Order status  0 Logout");
         action = read_int("> ", 0, 4);
         if (action <= 0) return;
@@ -76,11 +81,15 @@ static void manager_session(void) {
         }
         begin_change();
         switch (action) {
-            case 1: manage_menu(&database); break;
-            case 2: manage_customers(&database); break;
-            case 4: manage_order_status(&database); break;
+            case 1: saved_message = manage_menu(&database); break;
+            case 2: saved_message = manage_customers(&database); break;
+            case 4: changed_order = manage_order_status(&database); break;
         }
-        finish_change();
+        /* [2] Writing can still fail, so report manager changes after the save. */
+        if (!finish_change()) continue;
+        if (saved_message) puts(saved_message);
+        if (changed_order)
+            printf("Order #%d status: %s.\n", changed_order->id, order_status_name(changed_order->status));
     }
 }
 int main(int argc, char **argv) {

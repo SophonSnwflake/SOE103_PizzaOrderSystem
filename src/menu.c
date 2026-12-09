@@ -18,24 +18,91 @@ void defaults(Database *db) {
         strcpy(o->name, names[i]);
     }
 }
-void show_menu(const Database *db) {
-    const char *kinds[] = {"", "Crust", "Size", "Topping"};
-    int kind, i;
-    puts("Price per pizza = crust + size + topping (currency units).");
-    for (kind = 1; kind <= 3; ++kind) {
-        printf("\n%s:\n", kinds[kind]);
-        for (i = 0; i < db->option_count; ++i) {
-            const MenuOption *o = &db->options[i];
-            if (o->active && o->kind == kind) {
-                printf("%d | %s | ", o->id, o->name);
-                print_money(o->price); puts("");
-            }
+const char *menu_category_name(int kind) {
+    static const char *const names[] = {"", "Crust", "Size", "Topping"};
+    return names[kind];
+}
+
+/* [3] Browsing and checkout share the list of choices currently on sale. */
+void show_menu_category(const Database *db, int kind) {
+    int i;
+    printf("\n%s:\n", menu_category_name(kind));
+    for (i = 0; i < db->option_count; ++i) {
+        const MenuOption *o = &db->options[i];
+        if (o->active && o->kind == kind) {
+            printf("%d | %s | ", o->id, o->name);
+            print_money(o->price); puts("");
         }
     }
 }
-void manage_menu(Database *db) {
-    int action, id, i, count = 0;
-    MenuOption option = {0}, *old;
+
+void show_menu(const Database *db) {
+    int kind;
+    puts("Price per pizza = crust + size + topping (currency units).");
+    for (kind = 1; kind <= 3; ++kind) show_menu_category(db, kind);
+}
+
+/* [4] Editing the display fields preserves the ID used by historical orders. */
+int update_menu_option(MenuOption *option, const char *name, int price) {
+    if (!strcmp(option->name, name) && option->price == price) return 0;
+    strcpy(option->name, name);
+    option->price = price;
+    return 1;
+}
+
+/* [4] A category must still have an active choice after withdrawal. */
+int menu_can_take_off_sale(const Database *db, const MenuOption *option) {
+    int i;
+    for (i = 0; i < db->option_count; ++i) {
+        const MenuOption *other = &db->options[i];
+        if (other->id != option->id && other->kind == option->kind && other->active) return 1;
+    }
+    return 0;
+}
+
+static int read_option_details(MenuOption *option) {
+    char name[TEXT_LEN];
+    int price;
+    if (!read_name("Name: ", name)) return 0;
+    price = read_money("Price component: ", 0);
+    if (price < 0) return 0;
+    if (update_menu_option(option, name, price)) return 1;
+    puts("Menu option unchanged.");
+    return 0;
+}
+
+static const char *add_menu_option(Database *db) {
+    MenuOption option = {0};
+    if (db->option_count == MAX_OPTIONS) { puts("Menu capacity reached."); return NULL; }
+    option.kind = read_int("Kind (1 crust, 2 size, 3 topping): ", 1, 3);
+    if (option.kind < 0 || !read_option_details(&option)) return NULL;
+    option.id = db->option_count + 1;
+    option.active = 1;
+    db->options[db->option_count++] = option;
+    return "Menu updated.";
+}
+
+static const char *take_off_sale(const Database *db, MenuOption *option) {
+    if (!option->active) { puts("Option already off sale."); return NULL; }
+    if (!menu_can_take_off_sale(db, option)) {
+        puts("Keep at least one option in each category.");
+        return NULL;
+    }
+    if (read_int("Take off sale? 1 Yes, 0 No: ", 0, 1) != 1) return NULL;
+    option->active = 0;
+    return "Option taken off sale.";
+}
+
+static const char *put_on_sale(MenuOption *option) {
+    if (option->active) { puts("Option already on sale."); return NULL; }
+    if (read_int("Put on sale? 1 Yes, 0 No: ", 0, 1) != 1) return NULL;
+    option->active = 1;
+    return "Option put on sale.";
+}
+
+const char *manage_menu(Database *db) {
+    int action, id, i;
+    MenuOption *option;
     show_menu(db);
     puts("All menu options (including off-sale):");
     for (i = 0; i < db->option_count; ++i)
@@ -43,39 +110,13 @@ void manage_menu(Database *db) {
             db->options[i].active ? "on sale" : "off sale");
     puts("1 Add option  2 Edit name/price  3 Take off sale  4 Put on sale  0 Back");
     action = read_int("> ", 0, 4);
-    if (action <= 0) return;
-    if (action == 1) {
-        if (db->option_count == MAX_OPTIONS) { puts("Menu capacity reached."); return; }
-        option.id = db->option_count + 1;
-        option.active = 1;
-        option.kind = read_int("Kind (1 crust, 2 size, 3 topping): ", 1, 3);
-        if (option.kind < 0) return;
-    } else {
-        id = read_int("Option ID: ", 1, MAX_OPTIONS);
-        if (id < 0) return;
-        if (id > db->option_count) {
-            puts("Option not found."); return;
-        }
-        old = &db->options[id - 1];
-        if (action == 4) {
-            if (old->active) { puts("Option already on sale."); return; }
-            if (read_int("Put on sale? 1 Yes, 0 No: ", 0, 1) != 1) return;
-            old->active = 1; puts("Option put on sale."); return;
-        }
-        if (action == 3) {
-            if (!old->active) { puts("Option already off sale."); return; }
-            for (i = 0; i < db->option_count; ++i)
-                if (db->options[i].active && db->options[i].kind == old->kind) ++count;
-            if (count <= 1) { puts("Keep at least one option in each category."); return; }
-            if (read_int("Take off sale? 1 Yes, 0 No: ", 0, 1) != 1) return;
-            old->active = 0; puts("Option taken off sale."); return;
-        }
-        option = *old;
-    }
-    if (!read_text("Name: ", option.name, TEXT_LEN)) return;
-    option.price = read_money("Price component: ", 0);
-    if (option.price < 0) return;
-    db->options[option.id - 1] = option;
-    if (action == 1) ++db->option_count;
-    puts("Menu updated.");
+    if (action <= 0) return NULL;
+    if (action == 1) return add_menu_option(db);
+    id = read_int("Option ID: ", 1, MAX_OPTIONS);
+    if (id < 0) return NULL;
+    if (id > db->option_count) { puts("Option not found."); return NULL; }
+    option = &db->options[id - 1];
+    if (action == 2) return read_option_details(option) ? "Menu updated." : NULL;
+    if (action == 3) return take_off_sale(db, option);
+    return put_on_sale(option);
 }

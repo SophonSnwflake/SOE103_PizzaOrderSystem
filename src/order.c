@@ -3,7 +3,7 @@
 #include <string.h>
 #include <time.h>
 
-static const char *status_name(int status) {
+const char *order_status_name(int status) {
     static const char *names[] = {"Pending", "Preparing", "Completed"};
     return names[status];
 }
@@ -22,8 +22,10 @@ static int collect_item(const Database *db, OrderItem *item) {
     int prices[3], kind, id;
     for (kind = 1; kind <= 3; ++kind) {
         const MenuOption *o;
+        /* [3] Keep the on-sale choices next to the named category prompt. */
+        show_menu_category(db, kind);
+        printf("Select %s (0 cancels the whole cart).\n", menu_category_name(kind));
         for (;;) {
-            printf("Select category %d (0 cancels the whole cart).\n", kind);
             id = read_int("Option ID: ", 0, MAX_OPTIONS);
             if (id <= 0) return 0;
             if (id > db->option_count) { puts("Option not found."); continue; }
@@ -94,9 +96,9 @@ int place_order(Database *db, Customer *c) {
     time_t now;
     struct tm *local;
     if (db->order_count == MAX_ORDERS) { puts("Order capacity reached."); return 0; }
+    puts("Price per pizza = crust + size + topping (currency units).");
     do {
         OrderItem *item = &order.items[order.item_count];
-        show_menu(db);
         printf("\nCart item %d of %d\n", order.item_count + 1, MAX_ITEMS);
         if (!collect_item(db, item)) return 0;
         if (item->total > MONEY_LIMIT - order.total) {
@@ -128,27 +130,28 @@ void order_history(const Database *db, int customer_id) {
     for (i = 0; i < db->order_count; ++i) {
         const Order *o = &db->orders[i];
         if (o->customer_id != customer_id) continue;
-        printf("#%d | %s | %s | order total ", o->id, o->created, status_name(o->status));
+        printf("#%d | %s | %s | order total ", o->id, o->created, order_status_name(o->status));
         print_money(o->total); puts("");
         for (j = 0; j < o->item_count; ++j) print_item(&o->items[j]);
         ++count;
     }
     if (!count) puts("No orders yet.");
 }
-void manage_order_status(Database *db) {
+const Order *manage_order_status(Database *db) {
     int i, id, next;
     Order *o;
-    if (!db->order_count) { puts("No orders yet."); return; }
+    if (!db->order_count) { puts("No orders yet."); return NULL; }
     for (i = 0; i < db->order_count; ++i)
         printf("#%d | account %d | %s | %s\n", db->orders[i].id,
-            db->orders[i].customer_id, db->orders[i].created, status_name(db->orders[i].status));
+            db->orders[i].customer_id, db->orders[i].created, order_status_name(db->orders[i].status));
     id = read_int("Order ID (0 Back): ", 0, db->order_count);
-    if (id <= 0) return;
+    if (id <= 0) return NULL;
     o = &db->orders[id - 1];
-    if (o->status == 2) { puts("Order already completed; history is retained."); return; }
-    printf("Next status: %s\n", status_name(o->status + 1));
+    if (o->status == 2) { puts("Order already completed; history is retained."); return NULL; }
+    printf("Next status: %s\n", order_status_name(o->status + 1));
     next = read_int("Confirm status update? 1 Yes, 0 No: ", 0, 1);
-    if (next != 1) return;
+    if (next != 1) return NULL;
     ++o->status;
-    printf("Order #%d status: %s.\n", o->id, status_name(o->status));
+    /* [2] Return the staged order so the caller can report the saved status. */
+    return o;
 }

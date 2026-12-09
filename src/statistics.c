@@ -1,3 +1,8 @@
+/* [1] Enable C99 %lld before older MinGW loads its stdio headers. */
+#if defined(__MINGW32__) && !defined(__USE_MINGW_ANSI_STDIO)
+#define __USE_MINGW_ANSI_STDIO 1
+#endif
+
 #include "pizza.h"
 #include <stdio.h>
 #include <string.h>

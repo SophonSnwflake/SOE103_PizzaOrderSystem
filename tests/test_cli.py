@@ -381,6 +381,63 @@ class PizzaTests(unittest.TestCase):
         self.assertIn('Account 1001 | Alice', self.run_cli([2, 1001, 'newpass', 0, 0]))
         self.assertIn('Invalid credentials', self.run_cli([2, 1001, 'secret', 0]))
 
+    def test_names_reject_whitespace_during_registration_and_edits(self):
+        out = self.run_cli([1, '   ', ' \t ', 'Alice', PHONE, 'secret', 0])
+        self.assertEqual(out.count('Name cannot contain only whitespace.'), 2)
+        self.assertIn('Created account 1001', out)
+        out = self.run_cli([2, 1001, 'secret', 4, '\t', 'Alice Example', PHONE, 0, 0])
+        self.assertIn('Name cannot contain only whitespace.', out)
+        self.assertIn('Account 1001 | Alice Example', out)
+        out = self.run_cli([3, 'admin123', 1, 1, 3, ' ', 'Olive', 5, 0, 4, 0])
+        self.assertIn('Name cannot contain only whitespace.', out)
+        self.assertIn('11 | Olive | 5.00', out)
+
+    def test_checkout_shows_choices_in_category_order(self):
+        self.register()
+        self.run_cli([3, 'admin123', 1, 3, 9, 1, 0, 0])
+        out = self.run_cli([2, 1001, 'secret', 1, 1, 3, 9, 10, 0, 0, 0])
+        crust = out.index('Select Crust')
+        size = out.index('Select Size')
+        topping = out.index('Select Topping')
+        self.assertIn('1 | Thin and Crispy | 0.00', out[:crust])
+        self.assertIn('3 | 10 inch | 20.00', out[crust:size])
+        self.assertIn('10 | BBQ Chicken | 8.00', out[size:topping])
+        self.assertNotIn('9 | Margherita |', out)
+        self.assertIn('Wrong category or inactive option.', out)
+
+    def test_success_messages_require_saved_profile_manager_and_order_changes(self):
+        self.buy(deposit='48')
+        self.run_cli([3, 'admin123', 1, 3, 10, 1, 0, 0])
+        original = self.db.read_bytes()
+        backup = Path(str(self.db) + '.bak')
+        original_backup = backup.read_bytes()
+        blocked = Path(str(self.db) + '.bak.tmp')
+        manager = [3, 'admin123']
+        changes = [
+            ([2, 1001, 'secret', 4, 'Alice One', PHONE], 'Profile updated.'),
+            ([*manager, 2, 2, 1001, 'Alice Two', PHONE], 'Profile updated.'),
+            ([*manager, 1, 1, 3, 'Olive', '2.00'], 'Menu updated.'),
+            ([*manager, 1, 2, 9, 'Cheese', '5.00'], 'Menu updated.'),
+            ([*manager, 1, 3, 9, 1], 'Option taken off sale.'),
+            ([*manager, 1, 4, 10, 1], 'Option put on sale.'),
+            ([*manager, 4, 1, 1], 'Order #1 status: Preparing.'),
+            ([*manager, 2, 3, 1001, 1], 'Account removed; order history retained.'),
+        ]
+        # Block the backup write while leaving the current database readable.
+        blocked.mkdir()
+        for operation, message in changes:
+            with self.subTest(operation=operation, saved=False):
+                out = self.run_cli([*operation, 0, 0])
+                self.assertIn('Change rolled back', out)
+                self.assertNotIn(message, out)
+                self.assertEqual(self.db.read_bytes(), original)
+                self.assertEqual(backup.read_bytes(), original_backup)
+        blocked.rmdir()
+        for operation, message in changes:
+            with self.subTest(operation=operation, saved=True):
+                out = self.run_cli([*operation, 0, 0])
+                self.assertLess(out.index('Changes saved.'), out.index(message))
+
     def test_backup_failure_rolls_back_without_touching_primary(self):
         self.register()
         original = self.db.read_bytes()

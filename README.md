@@ -1,16 +1,21 @@
 # SOE103 Pizza Ordering System — 基于 v0.2.0 的开发版
 
 面向 2026–27 SOE103 小组项目的 C11 命令行基线，供小组理解、测试和继续开发。
-覆盖题目规定的业务范围，并加入购物车、制作状态、备份和统一取消/退出。
+支持顾客注册、充值、点餐、订单历史，以及店长的菜单管理、制作状态和销售统计。数据保存到本地文件。
 最终课程报告、真实小组贡献表仍需小组完成。完整变更见 [更新日志](CHANGELOG.md)。
 
-## 本分支改动（相对 v0.2.0）
+## 本分支改动
 
-- **购物车可以按行删除商品。** 在订单摘要输入 `2` 并选行号，系统会更新明细和总额。余额不足时可删减多项购物车，删空后返回顾客菜单。
-- **付款和充值以保存结果为准。** 摘要显示预计余额，付款保存成功后才显示订单号和最终余额。充值后，顾客菜单显示实际余额。保存失败时，系统恢复原余额和订单记录。
-- **开户和改密在保存后确认。** 顾客自助开户和店长开户都在保存成功后显示新账号，顾客改密也在保存后提示成功。保存失败后，顾客仍可用旧密码登录，开户失败也不会占用账号。
-- **计价和统计可以单独测试。** 计价函数用整数分计算单价和小计，检查数量和金额上限。销售汇总遍历一次订单明细，按口味 ID 累计销量，改名或下架后仍能查到历史销量。
-- **测试覆盖。** 在 macOS 上运行 `make test`，两组 C 模块测试和 28 项命令行集成测试通过，覆盖购物车删除、保存失败后的回滚和重试、历史订单隔离等。测试方法见 [测试说明](docs/testing.md)。
+以下编号与源码中的注释编号一致。
+
+| 编号 | 改动 |
+|---|---|
+| `[1]` | **Windows 构建**。旧版 MinGW 按标准 C 格式输出销售额，可直接运行 `build.ps1`。[统计模块](src/statistics.c) |
+| `[2]` | **保存结果**。付款、开户、改密，以及资料、顾客、菜单和订单状态更新的成功提示都在写盘后显示。写盘失败时回滚该操作。[保存流程](src/main.c) |
+| `[3]` | **名称与点餐输入**。顾客姓名和菜单选项名称拒绝纯空白输入。点餐按饼底、尺寸和口味逐步显示在售选项与价格。[输入校验](src/utils.c) · [点餐流程](src/order.c) |
+| `[4]` | **模块化**。顾客资料更新、账户删除条件、菜单选项更新和下架条件可以独立测试。[顾客模块](src/account.c) · [菜单模块](src/menu.c) |
+
+购物车支持按行删除并重新核价，计价和销售汇总也有独立的 C 测试。完整的构建命令、自动化覆盖及人工检查项见 [测试说明](docs/testing.md)。
 
 ## 编译与运行
 
@@ -21,9 +26,8 @@ Windows PowerShell（先将 gcc 加入 PATH）：
 ```powershell
 ./build.ps1
 ./build/pizza.exe
-# 可选：指定数据库路径，父文件夹必须已存在
-./build/pizza.exe ./data/my-pizza.db
-python tests/test_cli.py ./build/pizza.exe
+# 可选：将演示数据保存在单独的文件
+./build/pizza.exe ./build/demo-pizza.db
 ```
 
 GCC 通用命令（先创建 build 文件夹）：
@@ -33,7 +37,7 @@ gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude src/*.c -o build/pizza.e
 python tests/test_cli.py build/pizza.exe
 ```
 
-Linux/macOS 或使用带 make 的 shell：`make`、`make test`。
+Linux/macOS 可运行 `make`、`./build/pizza.exe` 和 `make test`。如果 Python 命令为 `python3`，运行 `make test PYTHON=python3`。
 `.exe` 在非 Windows 系统只是文件名后缀，不改变本机可执行文件格式。
 
 Visual Studio Developer Command Prompt（MSVC）：
@@ -98,7 +102,7 @@ src/statistics.c     全部/日期范围订单数、披萨销量、销售额、�
 src/storage.c        数据校验、v1迁移、自动备份、整体快照替换
 src/utils.c          文本、整数、金额、电话、日期校验及取消/退出命令
 tests/test_cli.py    使用临时数据库的端到端测试
-tests/test_modules.c  独立验证计价与销售汇总的 C 测试
+tests/test_modules.c  独立验证计价、销售汇总、顾客资料和菜单规则的 C 测试
 docs/design.md       需求对应、菜单树、设计决策和分工建议
 docs/testing.md      测试方法与人工检查清单
 build.ps1            Windows GCC 编译脚本
