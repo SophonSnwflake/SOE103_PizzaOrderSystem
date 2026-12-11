@@ -9,6 +9,11 @@
 #define TEXT_LEN 64
 #define MONEY_LIMIT 100000000
 
+/* Results remembered by the input functions. */
+#define INPUT_NORMAL 0
+#define INPUT_BACK 1
+#define INPUT_EXIT 2
+
 /* Money is stored as integer cents, never floating-point values. */
 typedef struct {
     int id, active, balance;
@@ -53,12 +58,12 @@ int storage_load(Database *db, const char *path);
 int storage_save(const Database *db, const char *path);
 int database_valid(const Database *db);
 Customer *find_customer(Database *db, int id);
-/* The CLI validates these fields before passing them to the model. */
+/* The input functions check the name and phone before this function is called. */
 int update_customer_profile(Customer *customer, const char *name, const char *phone);
 int customer_can_be_removed(const Customer *customer);
 void register_customer(Database *db);
 Customer *login_customer(Database *db);
-/* [2] The CLI handlers return any message to print after a successful save. */
+/* The caller saves the change before showing the returned message. */
 const char *manage_customers(Database *db);
 const char *edit_profile(Customer *customer);
 void change_password(Customer *customer);
@@ -79,7 +84,7 @@ int price_item(const int prices[3], int quantity, int *unit_price, int *subtotal
 /* An empty start date selects all paid orders. Otherwise both dates are inclusive. */
 SalesSummary summarize_sales(const Database *db, const char *start, const char *end);
 void deposit(Customer *customer);
-/* Returns the staged order ID, or zero if no payment was requested. */
+/* Return the new order ID, or 0 if the user did not confirm payment. */
 int place_order(Database *db, Customer *customer);
 void order_history(const Database *db, int customer_id);
 const char *order_status_name(int status);

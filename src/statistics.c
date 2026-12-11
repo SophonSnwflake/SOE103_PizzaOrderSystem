@@ -1,4 +1,4 @@
-/* [1] Enable C99 %lld before older MinGW loads its stdio headers. */
+/* Older MinGW needs this setting to print long long amounts with %lld. */
 #if defined(__MINGW32__) && !defined(__USE_MINGW_ANSI_STDIO)
 #define __USE_MINGW_ANSI_STDIO 1
 #endif
@@ -7,15 +7,27 @@
 #include <stdio.h>
 #include <string.h>
 
-static int in_range(const Order *o, const char *start, const char *end) {
-    return !start[0] || (strncmp(o->created, start, 10) >= 0 && strncmp(o->created, end, 10) <= 0);
+static int in_range(const Order *order, const char *start, const char *end) {
+    if (start[0] == '\0') {
+        return 1;
+    }
+    if (strncmp(order->created, start, 10) < 0) {
+        return 0;
+    }
+    if (strncmp(order->created, end, 10) > 0) {
+        return 0;
+    }
+    return 1;
 }
+
 SalesSummary summarize_sales(const Database *db, const char *start, const char *end) {
     SalesSummary summary = {0};
     int i, j;
     for (i = 0; i < db->order_count; ++i) {
         const Order *order = &db->orders[i];
-        if (!in_range(order, start, end)) continue;
+        if (!in_range(order, start, end)) {
+            continue;
+        }
         ++summary.order_count;
         summary.revenue += order->total;
         for (j = 0; j < order->item_count; ++j) {
@@ -27,17 +39,26 @@ SalesSummary summarize_sales(const Database *db, const char *start, const char *
     }
     return summary;
 }
+
 void sales_statistics(const Database *db) {
     char start[TEXT_LEN] = "", end[TEXT_LEN] = "";
     SalesSummary summary;
     int i, mode;
     mode = read_int("Statistics: 1 All time, 2 Date range, 0 Back: ", 0, 2);
-    if (mode <= 0) return;
+    if (mode <= 0) {
+        return;
+    }
     if (mode == 2) {
-        if (!read_date("Start date (YYYY-MM-DD): ", start)) return;
+        if (!read_date("Start date (YYYY-MM-DD): ", start)) {
+            return;
+        }
         for (;;) {
-            if (!read_date("End date (YYYY-MM-DD, inclusive): ", end)) return;
-            if (strcmp(end, start) >= 0) break;
+            if (!read_date("End date (YYYY-MM-DD, inclusive): ", end)) {
+                return;
+            }
+            if (strcmp(end, start) >= 0) {
+                break;
+            }
             puts("End date must be on or after start date.");
         }
         printf("Sales from %s through %s (local order date)\n", start, end);
@@ -48,8 +69,9 @@ void sales_statistics(const Database *db) {
     puts("Topping sales (includes off-sale options):");
     for (i = 0; i < db->option_count; ++i) {
         const MenuOption *option = &db->options[i];
-        if (option->kind == 3)
+        if (option->kind == 3) {
             printf("%d | %s | %d pizzas\n", option->id, option->name,
                    summary.sold_by_option[option->id - 1]);
+        }
     }
 }
