@@ -63,16 +63,10 @@ database_valid 在加载时用 created_valid 校验订单时间：日期、空�
 局部变量使用 customer、record、database_before_change 等名称。
 金额小数位、闰年、日期范围和备份恢复用分步判断解释。
 公开函数名、提示文本、业务规则、菜单编号和数据库布局保留。
-来源与 Git 历史保留，不将可读性整理等同于作者身份变更。
 之后又补了两项容错：点餐超限时保留已有购物车；订单时间戳用 created_valid 做全字段校验。
 collect_item 用三个 #define 常量表示返回值，便于在课上讲“函数返回状态”。
 
-九、与报告的关系
-已生成报告描述的是 563cf6e 的功能和算法；可读性整理基于该版本，函数接口和数据结构保留。
-之后的提交又补了点餐容错和订单时间戳校验；最终提交时应把报告中的实现版本号更新为实际 commit，并复核这两处新行为。
-组员名字、实际贡献比例、会议情况和签名仍需依据真实记录填写。
-
-十、与课程知识点的对应
+九、与课程知识点的对应
 结构体与数组：pizza.h 的 Customer、MenuOption、OrderItem、Order 对应 Lecture 7 的结构体；Database 用三个定长数组保存记录。
 函数与传值：account.c、menu.c、order.c 把操作拆成函数；结构体指针参数对应 Lecture 4–6 的函数与指针。
 字符串与字符数组：utils.c 用 char 数组、strlen、strcmp、strcspn 检查输入。
