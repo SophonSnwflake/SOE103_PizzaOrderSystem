@@ -1,3 +1,4 @@
+# Build and test the pizza ordering system.
 CC = gcc
 PYTHON ?= python
 CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude

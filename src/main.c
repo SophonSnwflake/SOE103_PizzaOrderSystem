@@ -1,3 +1,4 @@
+/* Program entry point, role menus, and save/rollback coordination. */
 #include "pizza.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,10 +8,12 @@
 static Database database, database_before_change;
 static const char *database_path;
 
+/* Copy the current database so a failed operation can be undone. */
 static void begin_change(void) {
     database_before_change = database;
 }
 
+/* Save the staged change, or restore the previous copy on cancel or failure. */
 static int finish_change(void) {
     if (input_command() != INPUT_NORMAL) {
         database = database_before_change;
@@ -34,6 +37,7 @@ static int finish_change(void) {
     return 1;
 }
 
+/* Run the customer menu until logout, /exit, or end of input. */
 static void customer_session(Customer *customer) {
     int action;
     while (input_command() != INPUT_EXIT) {
@@ -84,6 +88,7 @@ static void customer_session(Customer *customer) {
     }
 }
 
+/* Check the manager password, then run the manager menu. */
 static void manager_session(void) {
     char password[TEXT_LEN];
     const char *expected = getenv("PIZZA_MANAGER_PASSWORD");
@@ -137,6 +142,7 @@ static void manager_session(void) {
     }
 }
 
+/* Load the database and run the main menu until the user exits. */
 int main(int argc, char **argv) {
     int action;
     Customer *customer;
@@ -144,6 +150,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: %s [database-file]\n", argv[0]);
         return 1;
     }
+    /* The default file is pizza.db in the current working directory. */
     if (argc == 2) {
         database_path = argv[1];
     } else {

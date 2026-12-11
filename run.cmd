@@ -1,4 +1,5 @@
 @echo off
+REM Run from the project root so data and backups stay together.
 setlocal
 pushd "%~dp0"
 if not exist "build\pizza.exe" (

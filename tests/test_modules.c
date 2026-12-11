@@ -1,9 +1,11 @@
+/* Direct unit tests for pricing, sales, customer, and menu rules. */
 #include "pizza.h"
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
+/* Check normal totals, quantity bounds, and money-limit overflow. */
 static void test_pricing(void) {
     int prices[3] = {0, 2500, 600};
     int unit, subtotal;
@@ -24,6 +26,7 @@ static void test_pricing(void) {
     assert(!price_item(prices, 1, &unit, &subtotal));
 }
 
+/* Check all-time, one-day, and empty date ranges. */
 static void test_sales(void) {
     static Database db;
     SalesSummary summary;
@@ -51,6 +54,7 @@ static void test_sales(void) {
     assert(summary.sold_by_option[8] == 0 && summary.sold_by_option[9] == 0);
 }
 
+/* Check profile updates and removal eligibility. */
 static void test_customer_rules(void) {
     Customer customer = {0};
     customer.id = 1001;
@@ -70,6 +74,7 @@ static void test_customer_rules(void) {
     assert(!customer_can_be_removed(&customer));
 }
 
+/* Check option updates and the last-on-sale rule. */
 static void test_menu_rules(void) {
     static Database db;
     MenuOption *first = &db.options[0];
@@ -86,6 +91,7 @@ static void test_menu_rules(void) {
     assert(!menu_can_take_off_sale(&db, first));
 }
 
+/* Run all module test groups. */
 int main(void) {
     test_pricing();
     test_sales();

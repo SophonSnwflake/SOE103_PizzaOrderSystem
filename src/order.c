@@ -1,13 +1,21 @@
+/* Customer ordering: cart collection, checkout, deposits, history, and status. */
 #include "pizza.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
+/* collect_item results: added, cancelled by the customer, or over the amount limit. */
+#define ITEM_ADDED 1
+#define ITEM_CANCELLED 0
+#define ITEM_LIMIT_EXCEEDED -1
+
+/* Return the display name for a preparation status. */
 const char *order_status_name(int status) {
     static const char *names[] = {"Pending", "Preparing", "Completed"};
     return names[status];
 }
 
+/* Print one cart or order row. */
 static void print_item(const OrderItem *item) {
     printf("%s / %s / %s | qty %d | unit ", item->choices[0],
         item->choices[1], item->choices[2], item->quantity);
@@ -17,6 +25,7 @@ static void print_item(const OrderItem *item) {
     puts("");
 }
 
+/* Add a validated amount to the customer's balance. */
 void deposit(Customer *customer) {
     int amount = read_money("Deposit amount: ", 1);
     if (amount < 0) {
@@ -29,6 +38,7 @@ void deposit(Customer *customer) {
     customer->balance += amount;
 }
 
+/* Return ITEM_ADDED, ITEM_CANCELLED, or ITEM_LIMIT_EXCEEDED. */
 static int collect_item(const Database *db, OrderItem *item) {
     int prices[3], kind, id;
     for (kind = 1; kind <= 3; ++kind) {
@@ -39,7 +49,7 @@ static int collect_item(const Database *db, OrderItem *item) {
         for (;;) {
             id = read_int("Option ID: ", 0, MAX_OPTIONS);
             if (id <= 0) {
-                return 0;
+                return ITEM_CANCELLED;
             }
             if (id > db->option_count) {
                 puts("Option not found.");
@@ -58,13 +68,12 @@ static int collect_item(const Database *db, OrderItem *item) {
     }
     item->quantity = read_int("Quantity (1-20, 0 cancels the whole cart): ", 0, MAX_QUANTITY);
     if (item->quantity <= 0) {
-        return 0;
+        return ITEM_CANCELLED;
     }
     if (!price_item(prices, item->quantity, &item->unit_price, &item->total)) {
-        puts("Order total exceeds supported limit.");
-        return 0;
+        return ITEM_LIMIT_EXCEEDED;
     }
-    return 1;
+    return ITEM_ADDED;
 }
 /* index refers to an existing row in the unpaid cart. */
 static void remove_cart_item(Order *cart, int index) {
@@ -130,6 +139,7 @@ static int confirm_cart(Order *cart, int balance) {
     return 0;
 }
 
+/* Collect cart rows, confirm payment, then append one paid order. */
 int place_order(Database *db, Customer *customer) {
     Order order = {0};
     int more;
@@ -142,13 +152,22 @@ int place_order(Database *db, Customer *customer) {
     puts("Price per pizza = crust + size + topping (currency units).");
     do {
         OrderItem *item = &order.items[order.item_count];
+        int collected;
         printf("\nCart item %d of %d\n", order.item_count + 1, MAX_ITEMS);
-        if (!collect_item(db, item)) {
+        collected = collect_item(db, item);
+        if (collected == ITEM_CANCELLED) {
             return 0;
         }
-        if (item->total > MONEY_LIMIT - order.total) {
+        /* A failed new item must not throw away the rows already chosen. */
+        if (collected == ITEM_LIMIT_EXCEEDED || item->total > MONEY_LIMIT - order.total) {
             puts("Order total exceeds supported limit.");
-            return 0;
+            if (order.item_count == 0) {
+                return 0;
+            }
+            puts("The new item was not added; your existing cart is kept.");
+            /* Do not leave the abandoned row in the saved order. */
+            memset(&order.items[order.item_count], 0, sizeof order.items[0]);
+            break;
         }
         order.total += item->total;
         ++order.item_count;
@@ -179,6 +198,7 @@ int place_order(Database *db, Customer *customer) {
     return order.id;
 }
 
+/* Print paid orders that belong to one customer. */
 void order_history(const Database *db, int customer_id) {
     int i, j, count = 0;
     for (i = 0; i < db->order_count; ++i) {
@@ -199,6 +219,7 @@ void order_history(const Database *db, int customer_id) {
     }
 }
 
+/* Advance one paid order to the next preparation stage. */
 const Order *manage_order_status(Database *db) {
     int i, id, next;
     Order *record;

@@ -1,6 +1,8 @@
 #ifndef PIZZA_H
 #define PIZZA_H
 
+/* Shared data types, capacity limits, and public function declarations. */
+
 #define MAX_CUSTOMERS 100
 #define MAX_OPTIONS 64
 #define MAX_ORDERS 1000
@@ -42,6 +44,8 @@ typedef struct {
     Order orders[MAX_ORDERS];
 } Database;
 
+/* Input helpers. read_text, read_name, read_phone and read_date return 1 on
+   success; read_int and read_money return -1 when the user cancels or input ends. */
 int read_text(const char *prompt, char *out, int capacity);
 int read_name(const char *prompt, char *out);
 int read_int(const char *prompt, int low, int high);
@@ -49,17 +53,26 @@ int read_money(const char *prompt, int minimum);
 int read_phone(const char *prompt, char *out);
 int date_valid(const char *date);
 int read_date(const char *prompt, char *out);
-/* 0 = normal, 1 = /back, 2 = /exit or EOF. */
+
+/* Cancellation state shared by the input helpers and the menus.
+   0 = normal, 1 = /back, 2 = /exit or EOF. */
 int input_command(void);
 void input_clear_back(void);
+
+/* Formatting and default data. */
 void print_money(int cents);
 void defaults(Database *db);
+
+/* Whole-database persistence and validation. */
 int storage_load(Database *db, const char *path);
 int storage_save(const Database *db, const char *path);
 int database_valid(const Database *db);
+
+/* Customer lookup and account operations. */
 Customer *find_customer(Database *db, int id);
 /* The input functions check the name and phone before this function is called. */
 int update_customer_profile(Customer *customer, const char *name, const char *phone);
+/* Only an active account with a zero balance can be removed. */
 int customer_can_be_removed(const Customer *customer);
 void register_customer(Database *db);
 Customer *login_customer(Database *db);
@@ -67,18 +80,23 @@ Customer *login_customer(Database *db);
 const char *manage_customers(Database *db);
 const char *edit_profile(Customer *customer);
 void change_password(Customer *customer);
+
+/* Menu display and manager menu operations. */
 const char *menu_category_name(int kind);
 void show_menu_category(const Database *db, int kind);
 void show_menu(const Database *db);
 /* Name and price are validated by the CLI before updating the option. */
 int update_menu_option(MenuOption *option, const char *name, int price);
+/* Return 1 if another active option remains in the same category. */
 int menu_can_take_off_sale(const Database *db, const MenuOption *option);
 const char *manage_menu(Database *db);
+
 typedef struct {
     int order_count, pizzas, sold_by_option[MAX_OPTIONS];
     long long revenue;
 } SalesSummary;
 
+/* Pricing, checkout, history, status and sales reporting. */
 /* Prices are in cents. Outputs are set only on success. */
 int price_item(const int prices[3], int quantity, int *unit_price, int *subtotal);
 /* An empty start date selects all paid orders. Otherwise both dates are inclusive. */

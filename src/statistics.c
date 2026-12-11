@@ -1,3 +1,4 @@
+/* Sales aggregation and date-range reporting. */
 /* Older MinGW needs this setting to print long long amounts with %lld. */
 #if defined(__MINGW32__) && !defined(__USE_MINGW_ANSI_STDIO)
 #define __USE_MINGW_ANSI_STDIO 1
@@ -7,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* An empty start date selects every order; otherwise compare the date part only. */
 static int in_range(const Order *order, const char *start, const char *end) {
     if (start[0] == '\0') {
         return 1;
@@ -20,6 +22,7 @@ static int in_range(const Order *order, const char *start, const char *end) {
     return 1;
 }
 
+/* Traverse each selected order and its rows once, accumulating totals and topping counts. */
 SalesSummary summarize_sales(const Database *db, const char *start, const char *end) {
     SalesSummary summary = {0};
     int i, j;
@@ -32,6 +35,7 @@ SalesSummary summarize_sales(const Database *db, const char *start, const char *
         summary.revenue += order->total;
         for (j = 0; j < order->item_count; ++j) {
             const OrderItem *item = &order->items[j];
+            /* The third option ID is the topping; use its ID as the sales index. */
             int topping_id = item->option_ids[2];
             summary.sold_by_option[topping_id - 1] += item->quantity;
             summary.pizzas += item->quantity;
@@ -40,6 +44,7 @@ SalesSummary summarize_sales(const Database *db, const char *start, const char *
     return summary;
 }
 
+/* Ask for all-time or date-range statistics and print the aggregate result. */
 void sales_statistics(const Database *db) {
     char start[TEXT_LEN] = "", end[TEXT_LEN] = "";
     SalesSummary summary;
@@ -52,6 +57,7 @@ void sales_statistics(const Database *db) {
         if (!read_date("Start date (YYYY-MM-DD): ", start)) {
             return;
         }
+        /* Keep asking until the end date is on or after the start date. */
         for (;;) {
             if (!read_date("End date (YYYY-MM-DD, inclusive): ", end)) {
                 return;

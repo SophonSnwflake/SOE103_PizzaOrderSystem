@@ -1,3 +1,4 @@
+# Build the main executable with GCC and strict C11 warnings.
 param([string]$Compiler = 'gcc')
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot

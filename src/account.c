@@ -1,9 +1,12 @@
+/* Customer lookup and account operations. */
 #include "pizza.h"
 #include <stdio.h>
 #include <string.h>
 
+/* Return the active customer with this ID, or NULL if none is found. */
 Customer *find_customer(Database *db, int id) {
     int i;
+    /* Inactive records keep their ID for history, but cannot log in again. */
     for (i = 0; i < db->customer_count; i++) {
         if (db->customers[i].id == id && db->customers[i].active) {
             return &db->customers[i];
@@ -27,6 +30,7 @@ int customer_can_be_removed(const Customer *customer) {
     return customer->active && customer->balance == 0;
 }
 
+/* Check capacity, read the fields, then append the new customer record. */
 void register_customer(Database *db) {
     Customer customer = {0};
     if (db->customer_count == MAX_CUSTOMERS) {
@@ -38,11 +42,13 @@ void register_customer(Database *db) {
         !read_text("Password (demo only): ", customer.password, TEXT_LEN)) {
         return;
     }
+    /* IDs start at 1001 and follow the current number of records. */
     customer.id = db->customer_count + 1001;
     customer.active = 1;
     db->customers[db->customer_count++] = customer;
 }
 
+/* Read the account number and password, then return the matching active customer. */
 Customer *login_customer(Database *db) {
     char password[TEXT_LEN];
     int id = read_int("Account number: ", 1001, 1000 + MAX_CUSTOMERS);
@@ -58,6 +64,7 @@ Customer *login_customer(Database *db) {
     return customer;
 }
 
+/* Read a new name and phone and update the record if either value changes. */
 const char *edit_profile(Customer *customer) {
     char name[TEXT_LEN], phone[TEXT_LEN];
     if (!read_name("New name: ", name) || !read_phone("New telephone: ", phone)) {
@@ -70,6 +77,7 @@ const char *edit_profile(Customer *customer) {
     return NULL;
 }
 
+/* Verify the current password, then require two matching new entries. */
 void change_password(Customer *customer) {
     char current[TEXT_LEN], next[TEXT_LEN], confirm[TEXT_LEN];
     if (!read_text("Current password: ", current, TEXT_LEN)) {
@@ -91,9 +99,11 @@ void change_password(Customer *customer) {
         puts("New password must differ from the old password.");
         return;
     }
+    /* Store the new password only after every check passes. */
     strcpy(customer->password, next);
 }
 
+/* Print every active customer and the current balance. */
 static void list_customers(const Database *db) {
     int i;
     puts("\nCustomers:");
@@ -108,6 +118,7 @@ static void list_customers(const Database *db) {
     }
 }
 
+/* Show the customer menu and stage one add, edit, or remove operation. */
 const char *manage_customers(Database *db) {
     int action, id;
     Customer *customer;

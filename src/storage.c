@@ -1,3 +1,4 @@
+/* Database validation, binary load/save, migration, and backup recovery. */
 #include "pizza.h"
 #include <stdio.h>
 #include <string.h>
@@ -25,6 +26,36 @@ static int text_valid(const char *s) {
     return s[0] && memchr(s, '\0', TEXT_LEN) != NULL;
 }
 
+static int digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+/* Check the complete "YYYY-MM-DD HH:MM:SS" order timestamp. */
+static int created_valid(const char *text) {
+    char date[11];
+    if (!text_valid(text) || strlen(text) != 19) {
+        return 0;
+    }
+    if (text[10] != ' ' || text[13] != ':' || text[16] != ':') {
+        return 0;
+    }
+    if (!digit(text[11]) || !digit(text[12]) ||
+        !digit(text[14]) || !digit(text[15]) ||
+        !digit(text[17]) || !digit(text[18])) {
+        return 0;
+    }
+    if (text[11] > '2' || (text[11] == '2' && text[12] > '3')) {
+        return 0;
+    }
+    if (text[14] > '5' || text[17] > '5') {
+        return 0;
+    }
+    memcpy(date, text, 10);
+    date[10] = '\0';
+    return date_valid(date);
+}
+
+/* Check every stored record before accepting the database. */
 int database_valid(const Database *db) {
     int i, j, k, categories[4] = {0};
     if (db->version != 2 || db->customer_count < 0 || db->customer_count > MAX_CUSTOMERS ||
@@ -51,17 +82,11 @@ int database_valid(const Database *db) {
     for (i = 0; i < db->order_count; ++i) {
         const Order *record = &db->orders[i];
         int total = 0;
-        char date[11];
         if (record->id != i + 1 || record->customer_id < 1001 ||
             record->customer_id >= db->customer_count + 1001 ||
             record->item_count < 1 || record->item_count > MAX_ITEMS ||
-            record->status < 0 || record->status > 2 || !text_valid(record->created) ||
-            strlen(record->created) != 19) return 0;
-        memcpy(date, record->created, 10);
-        date[10] = '\0';
-        if (!date_valid(date)) {
-            return 0;
-        }
+            record->status < 0 || record->status > 2 ||
+            !created_valid(record->created)) return 0;
         for (j = 0; j < record->item_count; ++j) {
             const OrderItem *item = &record->items[j];
             if (item->quantity < 1 || item->quantity > MAX_QUANTITY || item->unit_price < 0 ||
@@ -82,6 +107,7 @@ int database_valid(const Database *db) {
     return 1;
 }
 
+/* Convert a version 1 database into the version 2 layout. */
 static int migrate(const LegacyDatabase *old, Database *db) {
     int i;
     if (old->version != 1 || old->order_count < 0 || old->order_count > MAX_ORDERS) {
@@ -113,6 +139,7 @@ static int migrate(const LegacyDatabase *old, Database *db) {
     return database_valid(db);
 }
 
+/* Read and validate a database file, or create the default menu if it is absent. */
 int storage_load(Database *db, const char *path) {
     static Database candidate;
     static LegacyDatabase legacy;
@@ -152,6 +179,7 @@ int storage_load(Database *db, const char *path) {
     return 1;
 }
 
+/* Replace the target with the source using the platform's rename operation. */
 static int replace_file(const char *source, const char *target) {
 #ifdef _WIN32
     return MoveFileExA(source, target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
@@ -200,6 +228,7 @@ static int stage_copy(const char *path, const char *temporary, int *present) {
     return ok;
 }
 
+/* Write a complete snapshot, keep the previous backup, and roll back on failure. */
 int storage_save(const Database *db, const char *path) {
     char temporary[1024], backup[1024], backup_temp[1024], rollback[1024];
     int ok;

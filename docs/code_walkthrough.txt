@@ -19,8 +19,10 @@ Database 把三个定长数组放在一起，文件保存的是它的完整副�
 
 三、下单时发生什么
 collect_item 按饼底、尺寸、口味收集三项价格，再读取数量。
+collect_item 返回 ITEM_ADDED、ITEM_CANCELLED 或 ITEM_LIMIT_EXCEEDED 三种结果。
 price_item 用整数分计算单价和小计，乘法前检查是否超过金额上限。
 place_order 把多个明细暂放在本次函数的购物车变量里。
+新行超过上限时，place_order 不增加 item_count，保留之前的行，再进入 confirm_cart。
 confirm_cart 显示摘要；删除一行时，减去小计，并将后面的行往前移。
 确认付款后才修改内存中的余额、订单数组和订单数量。
 main.c 的 finish_change 保存整个数据库，成功后显示订单号和最终余额。
@@ -45,6 +47,7 @@ pizza.db.bak.tmp 是当前正式库的临时副本，成功时会成为新的备
 pizza.db.bak.rollback 暂存更早的旧备份，在正式库替换完成前不能丢掉。
 若正式库被占用而替换失败，恢复原备份；之前没有备份就移除本次产生的备份。
 keep_recovery_file 表示恢复也失败，必须把恢复文件留在磁盘供人工检查。
+database_valid 在加载时用 created_valid 校验订单时间：日期、空格、两个冒号，以及小时 00–23、分秒 00–59。
 程序仍假定同一个数据库只由一个进程使用，不保证突然断电时多个文件同时完成更新。
 
 七、可能需要讲清楚的问题
@@ -61,8 +64,18 @@ keep_recovery_file 表示恢复也失败，必须把恢复文件留在磁盘供�
 金额小数位、闰年、日期范围和备份恢复用分步判断解释。
 公开函数名、提示文本、业务规则、菜单编号和数据库布局保留。
 来源与 Git 历史保留，不将可读性整理等同于作者身份变更。
+之后又补了两项容错：点餐超限时保留已有购物车；订单时间戳用 created_valid 做全字段校验。
+collect_item 用三个 #define 常量表示返回值，便于在课上讲“函数返回状态”。
 
 九、与报告的关系
-已生成报告描述的是 563cf6e 的功能和算法；本次整理基于该版本，函数接口和数据结构保留。
-如果最后选择整理版提交，应将报告中的实现版本号更新为整理版的实际提交号，并复核描述。
+已生成报告描述的是 563cf6e 的功能和算法；可读性整理基于该版本，函数接口和数据结构保留。
+之后的提交又补了点餐容错和订单时间戳校验；最终提交时应把报告中的实现版本号更新为实际 commit，并复核这两处新行为。
 组员名字、实际贡献比例、会议情况和签名仍需依据真实记录填写。
+
+十、与课程知识点的对应
+结构体与数组：pizza.h 的 Customer、MenuOption、OrderItem、Order 对应 Lecture 7 的结构体；Database 用三个定长数组保存记录。
+函数与传值：account.c、menu.c、order.c 把操作拆成函数；结构体指针参数对应 Lecture 4–6 的函数与指针。
+字符串与字符数组：utils.c 用 char 数组、strlen、strcmp、strcspn 检查输入。
+二进制文件：storage.c 用 fopen(...,"rb"/"wb")、fread、fwrite 读写整个 Database，对应 Lecture 8；课件也提醒二进制 struct 不能直接跨平台共享。
+健壮性：utils.c 的输入循环、storage.c 的 database_valid/created_valid 对应 Lecture 11 的三类错误：用户输入、逻辑/数值、函数失败。
+循环与数组：statistics.c 遍历订单和明细累加；confirm_cart 用循环删行并前移元素，对应 Lecture 9 的数组与循环。

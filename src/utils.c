@@ -1,3 +1,4 @@
+/* Input parsing, cancellation commands, money and date validation. */
 #include "pizza.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,10 +9,12 @@
 /* Remember why an input function stopped, so the menu knows what to do next. */
 static int input_state = INPUT_NORMAL;
 
+/* Return the cancellation state left by the last input function. */
 int input_command(void) {
     return input_state;
 }
 
+/* Clear /back after the menu handles it; /exit stays set for the main loop. */
 void input_clear_back(void) {
     if (input_state == INPUT_BACK) {
         input_state = INPUT_NORMAL;
@@ -62,6 +65,7 @@ int read_text(const char *prompt, char *out, int capacity) {
     }
 }
 
+/* Accept text only if it contains a non-whitespace character. */
 int read_name(const char *prompt, char *out) {
     while (read_text(prompt, out, TEXT_LEN)) {
         /* Skip whitespace and check whether any other character remains. */
@@ -73,6 +77,7 @@ int read_name(const char *prompt, char *out) {
     return 0;
 }
 
+/* Read a whole number in the inclusive range [low, high]. */
 int read_int(const char *prompt, int low, int high) {
     char line[128];
     char *end;
@@ -91,6 +96,7 @@ int read_int(const char *prompt, int low, int high) {
     return -1;
 }
 
+/* Read a non-negative amount with at most two decimals and return cents. */
 int read_money(const char *prompt, int minimum) {
     char line[128];
 
@@ -139,10 +145,12 @@ int read_money(const char *prompt, int minimum) {
     return -1;
 }
 
+/* Print integer cents with exactly two decimal places. */
 void print_money(int cents) {
     printf("%d.%02d", cents / 100, cents % 100);
 }
 
+/* Accept 7-15 digits, optionally prefixed by '+'. */
 int read_phone(const char *prompt, char *out) {
     while (read_text(prompt, out, TEXT_LEN)) {
         int i = 0;
@@ -167,6 +175,7 @@ int read_phone(const char *prompt, char *out) {
     return 0;
 }
 
+/* Check YYYY-MM-DD and the real number of days in that month. */
 int date_valid(const char *date) {
     static const int days[] = {0,31,28,31,30,31,30,31,31,30,31,30,31};
     int i, year, month, day, limit;
@@ -198,6 +207,7 @@ int date_valid(const char *date) {
     return day >= 1 && day <= limit;
 }
 
+/* Read a valid calendar date in YYYY-MM-DD form. */
 int read_date(const char *prompt, char *out) {
     while (read_text(prompt, out, TEXT_LEN)) {
         if (date_valid(out)) {

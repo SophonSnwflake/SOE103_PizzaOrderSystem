@@ -2,6 +2,7 @@
 import ctypes as C
 from datetime import date
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -45,12 +46,15 @@ def legacy_fixture():
 
 
 class PizzaTests(unittest.TestCase):
+    """Black-box CLI tests; each test gets its own temporary database."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.db = Path(self.temp.name) / 'pizza.db'
 
     def run_cli(self, lines, expected=0, database=None):
+        """Run the executable with one input line per list item."""
         result = subprocess.run([EXE, str(database or self.db)],
                                 input='\n'.join(map(str, lines)) + '\n',
                                 text=True, capture_output=True, timeout=15,
@@ -59,9 +63,11 @@ class PizzaTests(unittest.TestCase):
         return result.stdout + result.stderr
 
     def register(self):
+        """Register the standard test customer Alice."""
         self.assertIn('Created account 1001', self.run_cli([1, 'Alice', PHONE, 'secret', 0]))
 
     def buy(self, deposit='100'):
+        """Deposit and buy two 24.00 pizzas, returning the CLI output."""
         self.register()
         return self.run_cli([2, 1001, 'secret', 3, deposit, 1, 1, 3, 9, 2, 0, 1, 0, 0])
 
@@ -92,6 +98,25 @@ class PizzaTests(unittest.TestCase):
         self.assertIn('Revenue: 83.00', out)
         self.assertIn('9 | Margherita | 2 pizzas', out)
         self.assertIn('10 | BBQ Chicken | 1 pizzas', out)
+
+    def test_item_over_limit_keeps_previous_cart(self):
+        # Two expensive components make a second item exceed MONEY_LIMIT.
+        self.run_cli([3, 'admin123', 1, 2, 1, 'Thin and Crispy', '400000.00',
+                      1, 2, 3, '10 inch', '400000.00', 0, 0])
+        self.register()
+        out = self.run_cli([2, 1001, 'secret', 3, '1000000.00',
+                            1, 1, 3, 7, 1,
+                            1, 1, 3, 7, 1,
+                            1, 0, 0])
+        self.assertIn('Order total exceeds supported limit.', out)
+        self.assertIn('The new item was not added; your existing cart is kept.', out)
+        self.assertIn('ORDER SUMMARY', out)
+        self.assertIn('Total: 800008.00', out)
+        self.assertIn('Order #1 paid', out)
+        history = self.run_cli([2, 1001, 'secret', 2, 0, 0])
+        self.assertIn('Thin and Crispy / 10 inch / Supreme | qty 1', history)
+        self.assertNotIn('qty 2', history)
+        self.assertEqual(history.count('order total'), 1)
 
     def test_remove_first_middle_last_and_only_item(self):
         self.register()
@@ -526,6 +551,18 @@ class PizzaTests(unittest.TestCase):
             self.db.write_bytes(invalid)
             self.assertIn('original file preserved', self.run_cli([0], expected=1))
             self.assertEqual(self.db.read_bytes(), invalid)
+
+    def test_invalid_order_time_is_rejected(self):
+        self.buy()
+        original = self.db.read_bytes()
+        stamp = re.search(rb'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', original)
+        assert stamp is not None
+        for bad in (b'24:00:00', b'12:60:00', b'12:00:60'):
+            self.db.write_bytes(original.replace(stamp.group(0), stamp.group(0)[:11] + bad))
+            out = self.run_cli([0], expected=1)
+            self.assertIn('Invalid/incompatible database', out)
+        self.db.write_bytes(original.replace(stamp.group(0), stamp.group(0)[:11] + b'23:59:59'))
+        self.assertIn('Pizza Ordering System', self.run_cli([0]))
 
     def test_save_failure_rolls_back(self):
         missing = Path(self.temp.name) / 'missing' / 'pizza.db'
