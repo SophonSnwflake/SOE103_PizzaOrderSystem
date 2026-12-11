@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -127,11 +128,13 @@ static int replace_file(const char *source, const char *target) {
     return rename(source, target) == 0;
 #endif
 }
-static int copy_backup(const char *path, const char *backup, const char *temporary) {
+/* Stage a complete copy without changing either published database file. */
+static int stage_copy(const char *path, const char *temporary, int *present) {
     unsigned char buffer[8192];
     size_t n;
     int ok = 1;
     FILE *source = fopen(path, "rb"), *target;
+    *present = 0;
     if (!source) return errno == ENOENT;
     target = fopen(temporary, "wb");
     if (!target) { fclose(source); return 0; }
@@ -142,27 +145,49 @@ static int copy_backup(const char *path, const char *backup, const char *tempora
     if (fclose(source)) ok = 0;
     if (fflush(target)) ok = 0;
     if (fclose(target)) ok = 0;
-    if (ok) ok = replace_file(temporary, backup);
     if (!ok) remove(temporary);
+    else *present = 1;
     return ok;
 }
 int storage_save(const Database *db, const char *path) {
-    char temporary[1024], backup[1024], backup_temp[1024];
-    int ok;
+    char temporary[1024], backup[1024], backup_temp[1024], rollback[1024];
+    int ok, have_primary = 0, have_backup = 0, published_backup = 0;
+    struct stat info;
     FILE *file;
     if (!database_valid(db)) { fputs("Refusing invalid database.\n", stderr); return 0; }
-    if (strlen(path) > sizeof temporary - 10) return 0;
+    if (strlen(path) > sizeof temporary - sizeof ".bak.rollback") return 0;
     snprintf(temporary, sizeof temporary, "%s.tmp", path);
     snprintf(backup, sizeof backup, "%s.bak", path);
     snprintf(backup_temp, sizeof backup_temp, "%s.bak.tmp", path);
+    snprintf(rollback, sizeof rollback, "%s.bak.rollback", path);
+    /* Never overwrite recovery evidence left after an interrupted/failed rollback. */
+    if (stat(rollback, &info) == 0 || errno != ENOENT) {
+        fprintf(stderr, "Resolve existing backup recovery file before saving: %s\n", rollback);
+        return 0;
+    }
     file = fopen(temporary, "wb");
     if (!file) { perror("Cannot save database"); return 0; }
     ok = fwrite("PIZZADB2", 1, 8, file) == 8 && fwrite(db, sizeof *db, 1, file) == 1;
     if (fflush(file)) ok = 0;
     if (fclose(file)) ok = 0;
-    /* Do not overwrite the original if creating its previous-version backup fails. */
-    if (ok) ok = copy_backup(path, backup, backup_temp);
+    if (ok) ok = stage_copy(path, backup_temp, &have_primary);
+    /* Preserve the old .bak until the formal database replacement has succeeded. */
+    if (ok && have_primary) ok = stage_copy(backup, rollback, &have_backup);
+    if (ok && have_primary) {
+        ok = replace_file(backup_temp, backup);
+        published_backup = ok;
+    }
     if (ok) ok = replace_file(temporary, path);
+    if (!ok && published_backup) {
+        int restored = have_backup ? replace_file(rollback, backup) : remove(backup) == 0;
+        if (!restored) {
+            fprintf(stderr, "Backup rollback failed; check recovery files: %s and %s\n", rollback, backup);
+            /* Keep the original backup on disk for manual recovery. */
+            have_backup = 0;
+        }
+    }
+    if (have_backup) remove(rollback);
+    if (have_primary) remove(backup_temp);
     if (!ok) { remove(temporary); fputs("Database save/backup failed.\n", stderr); }
     return ok;
 }

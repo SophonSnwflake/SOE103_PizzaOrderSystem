@@ -449,6 +449,63 @@ class PizzaTests(unittest.TestCase):
         self.assertEqual(self.db.read_bytes(), original)
         self.assertFalse(Path(str(self.db) + '.tmp').exists())
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows file sharing regression')
+    def test_file_replace_failure_preserves_backup_and_allows_retry(self):
+        from ctypes import wintypes as W
+        kernel = C.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, C.c_void_p,
+                                      W.DWORD, W.DWORD, W.HANDLE]
+        kernel.CreateFileW.restype = W.HANDLE
+        kernel.CloseHandle.argtypes = [W.HANDLE]
+        cases = ((False, 'primary'), (True, 'primary'), (True, 'backup'))
+        for existing_backup, blocked_target in cases:
+            with self.subTest(existing_backup=existing_backup, blocked_target=blocked_target):
+                db = Path(self.temp.name) / ('%s-%s.db' % (existing_backup, blocked_target))
+                backup = Path(str(db) + '.bak')
+                self.run_cli([1, 'Alice', PHONE, 'secret', 0], database=db)
+                if existing_backup:
+                    self.run_cli([2, 1001, 'secret', 3, 10, 0, 0], database=db)
+                original = db.read_bytes()
+                old_backup = backup.read_bytes() if backup.exists() else None
+                # Exercise both final-database failure and backup-publication failure.
+                locked = db if blocked_target == 'primary' else backup
+                handle = kernel.CreateFileW(str(locked), 0x80000000, 0x1 | 0x2,
+                                            None, 3, 0x80, None)
+                self.assertNotEqual(handle, W.HANDLE(-1).value, C.get_last_error())
+                try:
+                    out = self.run_cli([2, 1001, 'secret', 3, 1, 0, 0], database=db)
+                finally:
+                    kernel.CloseHandle(handle)
+                self.assertIn('Change rolled back', out)
+                self.assertNotIn('Changes saved.', out)
+                self.assertEqual(db.read_bytes(), original)
+                if old_backup is None:
+                    self.assertFalse(backup.exists())
+                else:
+                    self.assertEqual(backup.read_bytes(), old_backup)
+                for suffix in ('.tmp', '.bak.tmp', '.bak.rollback'):
+                    self.assertFalse(Path(str(db) + suffix).exists())
+                out = self.run_cli([2, 1001, 'secret', 3, 1, 0, 0], database=db)
+                self.assertIn('Changes saved.', out)
+                self.assertIn('Balance: 11.00' if existing_backup else 'Balance: 1.00', out)
+                self.assertEqual(backup.read_bytes(), original)
+
+    def test_existing_backup_recovery_file_is_not_overwritten(self):
+        self.register()
+        self.run_cli([2, 1001, 'secret', 3, 10, 0, 0])
+        primary = self.db.read_bytes()
+        backup = Path(str(self.db) + '.bak')
+        old_backup = backup.read_bytes()
+        recovery = Path(str(self.db) + '.bak.rollback')
+        recovery.write_bytes(b'previous backup awaiting manual recovery')
+        out = self.run_cli([2, 1001, 'secret', 3, 1, 0, 0])
+        self.assertIn('Change rolled back', out)
+        self.assertEqual(self.db.read_bytes(), primary)
+        self.assertEqual(backup.read_bytes(), old_backup)
+        self.assertEqual(recovery.read_bytes(), b'previous backup awaiting manual recovery')
+        recovery.unlink()
+        self.assertIn('Changes saved.', self.run_cli([2, 1001, 'secret', 3, 1, 0, 0]))
+
     def test_legacy_migration_keeps_accounts_balances_orders_and_backup(self):
         old = legacy_fixture()
         self.db.write_bytes(old)

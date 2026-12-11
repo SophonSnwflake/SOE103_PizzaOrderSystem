@@ -5,4 +5,5 @@ build/
 *.db.tmp
 *.db.bak
 *.db.bak.tmp
+*.db.bak.rollback
 __pycache__/
