@@ -1,0 +1,12 @@
+#ifndef SOE_PIZZA_CONFIG_H
+#define SOE_PIZZA_CONFIG_H
+
+#define MAX_CUSTOMERS 100
+#define MAX_OPTIONS 64
+#define MAX_ORDERS 1000
+#define MAX_ITEMS 10
+#define MAX_QUANTITY 20
+#define TEXT_LEN 64
+#define MONEY_LIMIT 100000000
+
+#endif

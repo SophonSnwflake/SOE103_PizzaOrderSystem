@@ -1,5 +1,7 @@
 /* Database validation, binary load/save, migration, and backup recovery. */
-#include "pizza.h"
+#include "storage.h"
+#include "defaults.h"
+#include "validation.h"
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>

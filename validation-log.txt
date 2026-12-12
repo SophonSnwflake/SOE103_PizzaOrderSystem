@@ -1,17 +1,14 @@
-SOE103 Pizza Ordering System - Validation Log
-
-Date: 2026-12-12
-Source revision: submission, commit 5b45b05
-
-Builds:
-- MSVC 14.50.35717, /std:c11 /W4 /WX /MT: pass
-- MinGW-w64 GCC 8.1.0, -std=c11 -Wall -Wextra -Wpedantic -Werror -static: pass
-
-C module tests: 4 groups passed.
-CLI integration tests: 35/35 passed.
-
-Package check:
-- Extracted the ZIP into an empty directory.
-- Ran register, deposit, order, restart history and manager statistics.
-- Started the program through run.cmd.
-- All steps completed successfully.
+SOE103 CMake modular rebuild - executed validation
+Date: 2026-12-13 (Asia/Shanghai)
+Source: working-tree rebuild, parent 04ef2b00e2b64a168443735ce9d677e6d7ff0e2b
+Environment: Windows x64, GCC 16.2.0, Python 3.14.6, Ninja/CMake.
+Baseline: strict C11 build and all 35 historical CLI regressions passed.
+Rebuilt Debug and Release: strict C11 builds and all 5 CTest targets passed.
+CTest targets: modules, account_menu, order, contracts, cli (35 CLI tests).
+Identical registration/deposit/checkout/restart inputs produced matching output
+and saved database bytes after normalizing only the generated order timestamp.
+An isolated copy of the existing build/pizza.db loaded successfully and remained
+byte-for-byte unchanged. Persisted structure definitions and v1/v2 storage logic
+were preserved. No MSVC or Linux execution is claimed by this log.
+Detailed commands, literal outputs, rollback and publication checks are retained
+in the local artifacts/rebuild-20261213/VERIFICATION.txt record.

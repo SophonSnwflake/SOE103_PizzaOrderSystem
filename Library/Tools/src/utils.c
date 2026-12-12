@@ -1,5 +1,6 @@
 /* Input parsing, cancellation commands, money and date validation. */
-#include "pizza.h"
+#include "utils.h"
+#include "validation.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +70,7 @@ int read_text(const char *prompt, char *out, int capacity) {
 int read_name(const char *prompt, char *out) {
     while (read_text(prompt, out, TEXT_LEN)) {
         /* Skip whitespace and check whether any other character remains. */
-        if (out[strspn(out, " \t\r\n\v\f")] != '\0') {
+        if (name_valid(out)) {
             return 1;
         }
         puts("Name cannot contain only whitespace.");
@@ -153,59 +154,13 @@ void print_money(int cents) {
 /* Accept 7-15 digits, optionally prefixed by '+'. */
 int read_phone(const char *prompt, char *out) {
     while (read_text(prompt, out, TEXT_LEN)) {
-        int i = 0;
-        int digits = 0;
-        int valid = 1;
-
-        if (out[0] == '+') {
-            i = 1;
-        }
-        for (; out[i] != '\0'; i++) {
-            if (!isdigit((unsigned char)out[i])) {
-                valid = 0;
-                break;
-            }
-            digits++;
-        }
-        if (valid && digits >= 7 && digits <= 15) {
-            return 1;
-        }
+        if (phone_valid(out)) return 1;
         puts("Telephone must have 7-15 digits, optionally starting with +.");
     }
     return 0;
 }
 
 /* Check YYYY-MM-DD and the real number of days in that month. */
-int date_valid(const char *date) {
-    static const int days[] = {0,31,28,31,30,31,30,31,31,30,31,30,31};
-    int i, year, month, day, limit;
-
-    if (strlen(date) != 10 || date[4] != '-' || date[7] != '-') {
-        return 0;
-    }
-    for (i = 0; i < 10; i++) {
-        if (i != 4 && i != 7 && !isdigit((unsigned char)date[i])) {
-            return 0;
-        }
-    }
-
-    year = (date[0] - '0') * 1000 + (date[1] - '0') * 100;
-    year += (date[2] - '0') * 10 + date[3] - '0';
-    month = (date[5] - '0') * 10 + date[6] - '0';
-    day = (date[8] - '0') * 10 + date[9] - '0';
-    if (year < 1 || month < 1 || month > 12) {
-        return 0;
-    }
-
-    limit = days[month];
-    /* February has 29 days in a leap year. */
-    if (month == 2) {
-        if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)) {
-            limit = 29;
-        }
-    }
-    return day >= 1 && day <= limit;
-}
 
 /* Read a valid calendar date in YYYY-MM-DD form. */
 int read_date(const char *prompt, char *out) {

@@ -1,5 +1,17 @@
 /* Program entry point, role menus, and save/rollback coordination. */
-#include "pizza.h"
+#include "account_ui.h"
+#include "menu_ui.h"
+#include "order_ui.h"
+#include "statistics_ui.h"
+#include "order.h"
+#include "storage.h"
+#include "utils.h"
+#include <errno.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,11 +162,19 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: %s [database-file]\n", argv[0]);
         return 1;
     }
-    /* The default file is pizza.db in the current working directory. */
+    /* Explicit paths are untouched; the default lives outside build artifacts. */
     if (argc == 2) {
         database_path = argv[1];
     } else {
-        database_path = "pizza.db";
+        database_path = "data/pizza.db";
+#ifdef _WIN32
+        if (_mkdir("data") != 0 && errno != EEXIST) {
+#else
+        if (mkdir("data", 0777) != 0 && errno != EEXIST) {
+#endif
+            perror("Cannot create data directory");
+            return 1;
+        }
     }
     if (!storage_load(&database, database_path)) {
         return 1;

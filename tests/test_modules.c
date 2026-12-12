@@ -1,5 +1,9 @@
 /* Direct unit tests for pricing, sales, customer, and menu rules. */
-#include "pizza.h"
+#include "account.h"
+#include "menu.h"
+#include "pricing.h"
+#include "statistics.h"
+#include "defaults.h"
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>

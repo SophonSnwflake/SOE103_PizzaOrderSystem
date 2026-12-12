@@ -1,34 +1,9 @@
-/* Customer lookup and account operations. */
-#include "pizza.h"
+/* Terminal interaction for accounts; business rules live in Library/Business/Account. */
+#include "account_ui.h"
+#include "account.h"
+#include "utils.h"
 #include <stdio.h>
 #include <string.h>
-
-/* Return the active customer with this ID, or NULL if none is found. */
-Customer *find_customer(Database *db, int id) {
-    int i;
-    /* Inactive records keep their ID for history, but cannot log in again. */
-    for (i = 0; i < db->customer_count; i++) {
-        if (db->customers[i].id == id && db->customers[i].active) {
-            return &db->customers[i];
-        }
-    }
-    return NULL;
-}
-
-/* Return 1 if the name or phone changed, or 0 if both stayed the same. */
-int update_customer_profile(Customer *customer, const char *name, const char *phone) {
-    if (strcmp(customer->name, name) == 0 && strcmp(customer->phone, phone) == 0) {
-        return 0;
-    }
-    strcpy(customer->name, name);
-    strcpy(customer->phone, phone);
-    return 1;
-}
-
-/* Keep accounts with money remaining, so deleting them cannot lose that money. */
-int customer_can_be_removed(const Customer *customer) {
-    return customer->active && customer->balance == 0;
-}
 
 /* Check capacity, read the fields, then append the new customer record. */
 void register_customer(Database *db) {
@@ -42,10 +17,7 @@ void register_customer(Database *db) {
         !read_text("Password (demo only): ", customer.password, TEXT_LEN)) {
         return;
     }
-    /* IDs start at 1001 and follow the current number of records. */
-    customer.id = db->customer_count + 1001;
-    customer.active = 1;
-    db->customers[db->customer_count++] = customer;
+    (void)account_create(db, customer.name, customer.phone, customer.password);
 }
 
 /* Read the account number and password, then return the matching active customer. */
@@ -56,8 +28,8 @@ Customer *login_customer(Database *db) {
     if (id < 0 || !read_text("Password: ", password, TEXT_LEN)) {
         return NULL;
     }
-    customer = find_customer(db, id);
-    if (!customer || strcmp(password, customer->password)) {
+    customer = account_authenticate(db, id, password);
+    if (!customer) {
         puts("Invalid credentials.");
         return NULL;
     }
@@ -83,7 +55,7 @@ void change_password(Customer *customer) {
     if (!read_text("Current password: ", current, TEXT_LEN)) {
         return;
     }
-    if (strcmp(current, customer->password)) {
+    if (!account_password_matches(customer, current)) {
         puts("Incorrect current password.");
         return;
     }
@@ -100,7 +72,7 @@ void change_password(Customer *customer) {
         return;
     }
     /* Store the new password only after every check passes. */
-    strcpy(customer->password, next);
+    (void)account_change_password(customer, current, next);
 }
 
 /* Print every active customer and the current balance. */
@@ -153,6 +125,18 @@ const char *manage_customers(Database *db) {
         return NULL;
     }
     /* Keep the inactive record and its ID for historical orders. */
-    customer->active = 0;
+    (void)account_remove(customer);
     return "Account removed; order history retained.";
+}
+
+
+/* Balance input belongs to the CLI; validation and mutation belong to Account. */
+void deposit(Customer *customer) {
+    int amount = read_money("Deposit amount: ", 1);
+    if (amount < 0) {
+        return;
+    }
+    if (!account_deposit(customer, amount)) {
+        puts("Balance limit exceeded.");
+    }
 }

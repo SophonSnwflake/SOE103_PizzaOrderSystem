@@ -1,9 +1,28 @@
+# Generated build trees and compiler output
 build/
+build-*/
+cmake-build-*/
 *.exe
 *.o
+*.obj
+*.lib
+*.pdb
+*.ilk
+*.idb
+*.exp
+
+# Local data is not source control content
+data/
 *.db
 *.db.tmp
 *.db.bak
 *.db.bak.tmp
 *.db.bak.rollback
+
+# Python/CMake local state
 __pycache__/
+*.pyc
+CMakeUserPresets.json
+
+# Local verification packages and rollback snapshots
+artifacts/

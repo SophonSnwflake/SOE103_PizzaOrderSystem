@@ -1,0 +1,20 @@
+{
+  "VsCodeTaskButtons.showCounter": false,
+  "VsCodeTaskButtons.tasks": [
+    {
+      "label": "$(tools) ??",
+      "task": "???? (CMake)",
+      "alignment": "left",
+      "tooltip": "CMake ?????????"
+    }
+  ],
+  "cmake.sourceDirectory": "${workspaceFolder}",
+  "cmake.buildDirectory": "${workspaceFolder}/build",
+  "cmake.generator": "Ninja",
+  "cmake.useCMakePresets": "never",
+  "cmake.configureOnOpen": false,
+  "cmake.configureSettings": {
+    "CMAKE_C_COMPILER": "gcc",
+    "CMAKE_BUILD_TYPE": "Debug"
+  }
+}
