@@ -35,18 +35,16 @@ SOE103/
 |   |   |-- inc/
 |   |   `-- src/
 |   |
-|   |-- Common/                  # Shared model, limits and default data
+|   |-- Common/                  # Shared model, limits, default data and storage
 |   |   |-- inc/
-|   |   `-- src/
+|   |   |-- src/
+|   |   `-- storage/             # Binary snapshots and backup handling
+|   |       |-- inc/
+|   |       `-- src/
 |   |
-|   |-- Tools/                   # Input helpers and reusable validation
-|   |   |-- inc/
-|   |   `-- src/
-|   |
-|   `-- Device/
-|       `-- storage/             # Binary snapshots and backup handling
-|           |-- inc/
-|           `-- src/
+|   `-- Tools/                   # Input helpers and reusable validation
+|       |-- inc/
+|       `-- src/
 |
 `-- tests/                       # C unit/module tests and Python CLI tests
 ```

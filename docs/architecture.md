@@ -12,8 +12,10 @@ Deposits belong to Account, rather than Order. The `account_ui.c`, `menu_ui.c`,
 Statistics is domain-specific because it understands orders, toppings and revenue;
 it is not a generic algorithm module. `Library/Algorithm` contains integer-cent
 pricing. `Library/Tools` contains CLI input helpers and reusable validators.
-`Library/Device/storage` handles file validation, snapshot replacement and backups.
 `Library/Common` contains the shared model, configuration limits and initial data.
+Its `inc/`, `src/` and `storage/` directories are siblings. `Library/Common/storage`
+has its own `inc/` and `src/` and handles file validation, snapshot replacement
+and backups.
 `Library/Agreement` is reserved; there is currently no protocol to implement there.
 
 Each implementation includes its own module header and only the additional

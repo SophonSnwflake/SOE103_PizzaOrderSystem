@@ -33,7 +33,7 @@ add_library(pizza_core STATIC
     Library/Common/src/defaults.c
     Library/Tools/src/utils.c
     Library/Tools/src/validation.c
-    Library/Device/storage/src/storage.c)
+    Library/Common/storage/src/storage.c)
 target_include_directories(pizza_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Library/Business/Account/inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/Library/Business/Menu/inc"
@@ -42,7 +42,7 @@ target_include_directories(pizza_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Library/Algorithm/inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/Library/Common/inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/Library/Tools/inc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Library/Device/storage/inc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/Library/Common/storage/inc")
 pizza_target_settings(pizza_core)
 
 add_executable(pizza
