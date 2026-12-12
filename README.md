@@ -1,151 +1,56 @@
-# SOE103 Pizza Ordering System — 基于 v0.2.0 的开发版
+# SOE103 Pizza Ordering System
 
-面向 2026–27 SOE103 小组项目的 C11 命令行基线，供小组理解、测试和继续开发。
-支持顾客注册、充值、点餐、订单历史，以及店长的菜单管理、制作状态和销售统计。数据保存到本地文件。
-完整变更见 [更新日志](CHANGELOG.md)。
+A C11 command-line pizza ordering system. Customers register, deposit money, order
+pizza combinations and review their history. Managers maintain the menu, customer
+records, preparation status and sales statistics. Data is stored in a local binary
+snapshot with a previous-version backup.
 
-## 本分支改动
+## Build
 
-源码注释直接说明各步的作用。另见 [中文代码讲解提纲](docs/code_walkthrough.txt)。
-
-| 项目 | 改动 |
-|---|---|
-| Windows 构建 | **Windows 构建**。旧版 MinGW 按标准 C 格式输出销售额，可直接运行 `build.ps1`。[统计模块](src/statistics.c) |
-| 保存流程 | **保存结果**。付款、开户、改密，以及资料、顾客、菜单和订单状态更新的成功提示都在写盘后显示。写盘失败时回滚该操作。[保存流程](src/main.c) |
-| 输入检查 | **名称与点餐输入**。顾客姓名和菜单选项名称拒绝纯空白输入。点餐按饼底、尺寸和口味逐步显示在售选项与价格。[输入校验](src/utils.c) · [点餐流程](src/order.c) |
-| 点餐容错 | **超限保留购物车**。新增一行超过金额上限时，撤掉这一行并保留已选商品，回到摘要删行或结算。[点餐流程](src/order.c) |
-| 数据校验 | **订单时间戳全字段校验**。非法日期或时间拒绝加载，原文件不覆盖。[保存与加载](src/storage.c) |
-| 模块测试 | **模块化**。顾客资料更新、账户删除条件、菜单选项更新和下架条件可以独立测试。[顾客模块](src/account.c) · [菜单模块](src/menu.c) |
-
-购物车支持按行删除并重新核价，计价和销售汇总也有独立的 C 测试。完整的构建命令、自动化覆盖及人工检查项见 [测试说明](docs/testing.md)。
-代码中的结构体、数组、函数、指针和二进制文件读写对应 SOE103 Lecture 4–11；课程知识点对照见 [中文代码讲解提纲](docs/code_walkthrough.txt)。
-
-## 编译与运行
-
-需要支持 C11 的 C 编译器，如 GCC（Windows 可用 MinGW-w64），测试需要 Python 3。
-
-Windows PowerShell（先将 gcc 加入 PATH）：
-
-```powershell
-./build.ps1
-./build/pizza.exe
-# 可选：将演示数据保存在单独的文件
-./build/pizza.exe ./build/demo-pizza.db
-```
-
-GCC 通用命令（先创建 build 文件夹）：
+GCC (Windows MinGW-w64):
 
 ```sh
 gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude src/*.c -o build/pizza.exe
-python tests/test_cli.py build/pizza.exe
 ```
 
-Linux/macOS 可运行 `make`、`./build/pizza.exe` 和 `make test`。如果 Python 命令为 `python3`，运行 `make test PYTHON=python3`。
-`.exe` 在非 Windows 系统只是文件名后缀，不改变本机可执行文件格式。
-
-Visual Studio Developer Command Prompt（MSVC）：
+MSVC Developer Command Prompt:
 
 ```bat
 mkdir build
-cl /nologo /std:c11 /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Iinclude src\*.c /Fe:build\pizza.exe /Fo:build\
-python tests\test_cli.py build\pizza.exe
+cl /nologo /std:c11 /W4 /WX /MT /D_CRT_SECURE_NO_WARNINGS /Iinclude src\*.c /Fe:build\pizza.exe /Fo:build\
 ```
 
-默认数据库是**当前工作目录**的 `pizza.db`。不存在时加载初始菜单，第一次修改后创建文件。
-数据库路径的父文件夹要先创建。启动时无法读取或发现损坏会报错退出，不会覆盖旧数据。
-使用包含可执行文件的下载包时，可双击根目录的 `run.cmd`；它会将工作目录固定到项目根目录，
-使数据和备份保存于根目录，避免因启动位置不同而读到另一份数据库。
+The included `build/pizza.exe` was built with MSVC 14.50.35717 and is statically
+linked against the C runtime.
 
-## 演示流程
+## Run
 
-1. 主菜单选 1 注册，记录自动生成的账号（首次为 `1001`），密码由自己设置；电话为 7–15 位数字，可用 `+` 开头。
-2. 选 2，使用账号和密码登录；选 3 充值，例如 `100.00`。
-3. 选 1 下单，依次选择饼底、尺寸、口味和数量；可继续加入其他组合，在摘要中输入 2 可按行号删除商品，输入 1 确认付款。删完最后一项会返回顾客菜单。
-4. 选 2 查看历史；退出并重新启动后数据仍在。
-5. 主菜单选 3，输入演示店长密码 `admin123`，可管理菜单、顾客、制作状态及查看全部/日期范围销售统计。
-6. 顾客菜单选 5 修改密码；店长菜单选 4 推进制作状态，已完成订单仍保留。
-
-## 操作中途取消和退出
-
-**任何输入处**都可以输入以下完整命令并回车（包括填写姓名、密码、金额和日期时）：
-
-| 命令 | 效果 |
-|---|---|
-| `/back` | 取消当前整个操作，回到该角色菜单；在角色菜单使用则退出登录，主菜单使用则重新显示主菜单 |
-| `/exit` | 退出整个程序，丢弃当前未完成操作；之前已成功保存的数据保留 |
-
-例如注册时姓名填到一半不想注册，在下一个输入处输入 `/back` 即可；
-不需要继续填写电话或密码。`/back` 与 `/exit` 是保留命令，不能用作姓名或密码。
-
-适用场景：注册、登录、充值、修改资料、修改密码、下单/多项购物车/付款确认、
-店长新增/编辑/删除顾客、新增/编辑菜单、上下架确认、日期范围查询及制作状态确认。
-编辑资料时即使已经填了新姓名，也会与当前操作一起取消；下单取消会丢弃整个购物车。
-输入流结束（EOF）也会退出，不提交未完成操作。
-
-可通过环境变量设置店长密码：
-
-```powershell
-$env:PIZZA_MANAGER_PASSWORD = 'your-demo-password'
-./build/pizza.exe
+```bat
+build\pizza.exe
+run.cmd
 ```
 
-**账户密码以明文保存在本地演示数据库，输入会回显；请只使用虚构信息和测试密码。**
-这是单终端教学基线，没有真实支付、密码加密或多进程并发支持。
+The default database is `pizza.db` in the current working directory. The manager
+password is `admin123` unless `PIZZA_MANAGER_PASSWORD` is set. At any prompt,
+`/back` cancels the current operation and `/exit` quits safely.
 
-## 目录与模块
+## Demo flow
 
-```text
-include/pizza.h      共享结构体、容量上限、函数接口
-src/main.c           主菜单、角色菜单、操作保存与失败回滚
-src/account.c        注册、登录、顾客增删改
-src/menu.c           默认菜单、菜单选项与价格维护
-src/pricing.c        整数分计价与金额上限检查
-src/order.c          充值、多项购物车、摘要、扣款、历史及制作状态
-src/statistics.c     全部/日期范围订单数、披萨销量、销售额、各口味销量
-src/storage.c        数据校验、v1迁移、自动备份、整体快照替换
-src/utils.c          文本、整数、金额、电话、日期校验及取消/退出命令
-tests/test_cli.py    使用临时数据库的端到端测试
-tests/test_modules.c  独立验证计价、销售汇总、顾客资料和菜单规则的 C 测试
-docs/design.md       需求对应、菜单树、设计决策和分工建议
-docs/testing.md      测试方法与人工检查清单
-build.ps1            Windows GCC 编译脚本
-Makefile             make 编译入口
-run.cmd              Windows 启动入口，固定数据文件位置
-CHANGELOG.md         版本更新日志
+1. Register an account and note the account number.
+2. Log in, deposit money, and order one or more pizza combinations.
+3. Review the cart summary and confirm payment.
+4. Restart the program and check order history.
+5. Log in as manager (`admin123`) and view sales statistics.
+
+## C module tests
+
+```sh
+make test-modules
 ```
 
-## 基线规则与限制
+Or compile the tests directly:
 
-- 一张订单最多包含 10 个披萨组合，每个组合数量 1–20；这两个上限分别约束行数和每行的张数。顾客与店长均可创建顾客账户。
-- 单价 = 饼底价 + 尺寸价 + 口味价；金额采用整数分存储，输入最多两位小数。
-- 摘要显示预计余额。确认付款并成功写入后，系统显示订单号与最终余额。总额超过余额时，多项购物车可以删减再付款，单项购物车返回顾客菜单供充值。
-- 默认价格示例：薄底、12 英寸、Hawaiian 单价为 31.00，两张合计 62.00，余额 100.00 时付款后剩 38.00。
-- 历史订单保存当时的选项名称与价格。已支付订单按 Pending → Preparing → Completed 推进，完成后不删除。
-- 账户号、菜单选项 ID、订单号自动生成且不复用；删除采用停用标记。
-- 有余额的顾客暂不允许删除，以免丢失充值款；删除零余额账户后历史销售仍保留。
-- 菜单每个类别至少保留一个在售选项；新增、改名、改价、下架、重新上架由店长完成。
-- 统计采用全部或日期范围内的已支付订单，与制作状态无关；日期依据订单记录的本地时间，起止日均包含。
-- 口味销量按稳定选项 ID 汇总，显示当前名称，包含已下架口味的历史销量。
-- 支持 100 个累计顾客、64 个累计菜单选项和 1000 笔订单；已停用记录仍占容量。
-- 单笔金额与账户余额上限为 1,000,000.00 个货币单位。
-- 二进制数据库保存整个结构体快照，仅用于同一编译器/结构体布局；本版本支持读取 v1，首次成功修改升级为 v2。
-- 旧订单迁移为单项、已完成订单；旧电话号码原样保留。旧版程序无法读取 v2 数据。
-- 保存失败会回滚本次内存修改，界面最后的“Changes saved”才表示保存成功。
-- 同一个数据库一次只运行一个程序实例。可在关闭程序后复制数据库备份。
-
-## 自动备份与恢复
-
-默认正式文件为 `pizza.db`，自动备份为同目录 `pizza.db.bak`。
-**第一次创建数据库没有旧文件可备份；此后每次修改前保留上一次完整快照。**
-备份失败则本次操作回滚。取消操作和只读查询不会修改数据库或轮换备份。
-保存期间使用 `.bak.rollback` 暂存原备份；如果正式库替换失败，会恢复原备份，
-之前没有备份则恢复到没有备份的状态。解除文件占用后可重试。
-如备份恢复本身也失败，程序会保留恢复文件并报出路径；后续保存会停止，避免覆盖恢复证据。
-此时先关闭程序、另存相关文件并核对内容，再人工处理该恢复文件；不要未经核对直接删除。
-这仍是单进程文件快照方案，不保证断电时多个文件的事务原子性。
-
-恢复时先关闭所有程序实例，再将当前数据库另存一份，复制 `.bak` 覆盖正式文件。
-备份只保留上一版，若需长期保留请手动另存。程序发现损坏时会停止，不会擅自用旧备份覆盖最新数据。
-
-升级前先关闭旧版窗口，另存现有数据库；不要让旧版和新版同时操作同一个文件。
-仅读取 v1 不改写原文件，首次成功修改会把原文件备份到 `.bak` 后写入 v2；后续保存会轮换该备份。
+```sh
+gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude tests/test_modules.c src/account.c src/menu.c src/pricing.c src/statistics.c src/utils.c -o build/test_modules.exe
+build/test_modules.exe
+```

@@ -1,0 +1,17 @@
+SOE103 Pizza Ordering System - Validation Log
+
+Date: 2026-12-12
+Source revision: submission, commit 5b45b05
+
+Builds:
+- MSVC 14.50.35717, /std:c11 /W4 /WX /MT: pass
+- MinGW-w64 GCC 8.1.0, -std=c11 -Wall -Wextra -Wpedantic -Werror -static: pass
+
+C module tests: 4 groups passed.
+CLI integration tests: 35/35 passed.
+
+Package check:
+- Extracted the ZIP into an empty directory.
+- Ran register, deposit, order, restart history and manager statistics.
+- Started the program through run.cmd.
+- All steps completed successfully.
