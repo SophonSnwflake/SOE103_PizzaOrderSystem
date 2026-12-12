@@ -1,4 +1,4 @@
-/* Input parsing, cancellation commands, money and date validation. */
+/* Terminal input, cancellation state and money display. */
 #include "utils.h"
 #include "validation.h"
 #include <stdio.h>
@@ -8,25 +8,28 @@
 #include <ctype.h>
 
 /* Remember why an input function stopped, so the menu knows what to do next. */
-static int input_state = INPUT_NORMAL;
+static int s_inputCommand = INPUT_NORMAL;
 
 /* Return the cancellation state left by the last input function. */
-int input_command(void) {
-    return input_state;
+int Input_GetCommand(void)
+{
+    return s_inputCommand;
 }
 
 /* Clear /back after the menu handles it; /exit stays set for the main loop. */
-void input_clear_back(void) {
-    if (input_state == INPUT_BACK) {
-        input_state = INPUT_NORMAL;
+void Input_ClearBack(void)
+{
+    if (s_inputCommand == INPUT_BACK) {
+        s_inputCommand = INPUT_NORMAL;
     }
 }
 
 /* Return 1 for text, or 0 when the user cancels or input ends. */
-int read_text(const char *prompt, char *out, int capacity) {
+int Input_ReadText(const char *prompt, char *out, int capacity)
+{
     int ch;
 
-    if (input_state != INPUT_NORMAL) {
+    if (s_inputCommand != INPUT_NORMAL) {
         return 0;
     }
 
@@ -35,14 +38,15 @@ int read_text(const char *prompt, char *out, int capacity) {
         fflush(stdout);
 
         if (fgets(out, capacity, stdin) == NULL) {
-            input_state = INPUT_EXIT;
+            s_inputCommand = INPUT_EXIT;
             return 0;
         }
 
         /* Discard the rest of an overlong line before asking again. */
         if (strchr(out, '\n') == NULL && !feof(stdin)) {
-            while ((ch = getchar()) != '\n' && ch != EOF) {
-                /* Keep reading until the line ends. */
+            ch = getchar();
+            while (ch != '\n' && ch != EOF) {
+                ch = getchar();
             }
             puts("Input too long. Try again.");
             continue;
@@ -50,12 +54,12 @@ int read_text(const char *prompt, char *out, int capacity) {
 
         out[strcspn(out, "\r\n")] = '\0';
         if (strcmp(out, "/back") == 0) {
-            input_state = INPUT_BACK;
+            s_inputCommand = INPUT_BACK;
             puts("Operation cancelled.");
             return 0;
         }
         if (strcmp(out, "/exit") == 0) {
-            input_state = INPUT_EXIT;
+            s_inputCommand = INPUT_EXIT;
             puts("Exit requested; unfinished operation discarded.");
             return 0;
         }
@@ -67,10 +71,10 @@ int read_text(const char *prompt, char *out, int capacity) {
 }
 
 /* Accept text only if it contains a non-whitespace character. */
-int read_name(const char *prompt, char *out) {
-    while (read_text(prompt, out, TEXT_LEN)) {
-        /* Skip whitespace and check whether any other character remains. */
-        if (name_valid(out)) {
+int Input_ReadName(const char *prompt, char *out)
+{
+    while (Input_ReadText(prompt, out, TEXT_LEN)) {
+        if (Validation_IsNameValid(out)) {
             return 1;
         }
         puts("Name cannot contain only whitespace.");
@@ -79,17 +83,31 @@ int read_name(const char *prompt, char *out) {
 }
 
 /* Read a whole number in the inclusive range [low, high]. */
-int read_int(const char *prompt, int low, int high) {
+int Input_ReadInt(const char *prompt, int low, int high)
+{
     char line[128];
     char *end;
     long value;
 
-    while (read_text(prompt, line, sizeof line)) {
+    while (Input_ReadText(prompt, line, sizeof line)) {
+        int valid = 1;
         errno = 0;
         value = strtol(line, &end, 10);
 
-        /* The whole input must be a number, and it must fit the allowed range. */
-        if (errno == 0 && end != line && *end == '\0' && value >= low && value <= high) {
+        /* Check conversion errors before accepting the result. */
+        if (errno != 0) {
+            valid = 0;
+        }
+        if (end == line) {
+            valid = 0;
+        }
+        if (*end != '\0') {
+            valid = 0;
+        }
+        if (value < low || value > high) {
+            valid = 0;
+        }
+        if (valid) {
             return (int)value;
         }
         printf("Enter a whole number from %d to %d.\n", low, high);
@@ -98,10 +116,11 @@ int read_int(const char *prompt, int low, int high) {
 }
 
 /* Read a non-negative amount with at most two decimals and return cents. */
-int read_money(const char *prompt, int minimum) {
+int Input_ReadMoney(const char *prompt, int minimum)
+{
     char line[128];
 
-    while (read_text(prompt, line, sizeof line)) {
+    while (Input_ReadText(prompt, line, sizeof line)) {
         long amount = 0;
         int i = 0;
         int decimals = 0;
@@ -138,7 +157,13 @@ int read_money(const char *prompt, int minimum) {
             }
         }
 
-        if (valid && line[i] == '\0' && amount >= minimum && amount <= MONEY_LIMIT) {
+        if (line[i] != '\0') {
+            valid = 0;
+        }
+        if (amount < minimum || amount > MONEY_LIMIT) {
+            valid = 0;
+        }
+        if (valid) {
             return (int)amount;
         }
         puts("Enter a valid amount with at most two decimal places.");
@@ -147,25 +172,28 @@ int read_money(const char *prompt, int minimum) {
 }
 
 /* Print integer cents with exactly two decimal places. */
-void print_money(int cents) {
+void Output_PrintMoney(int cents)
+{
     printf("%d.%02d", cents / 100, cents % 100);
 }
 
 /* Accept 7-15 digits, optionally prefixed by '+'. */
-int read_phone(const char *prompt, char *out) {
-    while (read_text(prompt, out, TEXT_LEN)) {
-        if (phone_valid(out)) return 1;
+int Input_ReadPhone(const char *prompt, char *out)
+{
+    while (Input_ReadText(prompt, out, TEXT_LEN)) {
+        if (Validation_IsPhoneValid(out)) {
+            return 1;
+        }
         puts("Telephone must have 7-15 digits, optionally starting with +.");
     }
     return 0;
 }
 
-/* Check YYYY-MM-DD and the real number of days in that month. */
-
 /* Read a valid calendar date in YYYY-MM-DD form. */
-int read_date(const char *prompt, char *out) {
-    while (read_text(prompt, out, TEXT_LEN)) {
-        if (date_valid(out)) {
+int Input_ReadDate(const char *prompt, char *out)
+{
+    while (Input_ReadText(prompt, out, TEXT_LEN)) {
+        if (Validation_IsDateValid(out)) {
             return 1;
         }
         puts("Enter a real calendar date as YYYY-MM-DD.");

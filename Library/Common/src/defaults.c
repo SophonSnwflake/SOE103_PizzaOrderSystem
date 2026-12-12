@@ -1,9 +1,11 @@
 #include "defaults.h"
 #include <string.h>
 
-void defaults(Database *db) {
+void Defaults_Init(Database *db)
+{
     const char *names[] = {"Thin and Crispy", "Hand Tossed", "10 inch", "12 inch",
         "14 inch", "16 inch", "Supreme", "Hawaiian", "Margherita", "BBQ Chicken"};
+    /* Prices are in cents and match the names at the same array index. */
     const int prices[] = {0, 200, 2000, 2500, 3000, 3500, 800, 600, 400, 800};
     int i;
     memset(db, 0, sizeof *db);

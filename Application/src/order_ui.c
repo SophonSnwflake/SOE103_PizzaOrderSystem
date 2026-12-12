@@ -1,4 +1,6 @@
-/* Terminal ordering adapter: collect input, display results, call business rules. */
+/** @file order_ui.c
+ * @brief Terminal input and display for orders.
+ */
 #include "order_ui.h"
 #include "order.h"
 #include "menu.h"
@@ -8,78 +10,98 @@
 #include <string.h>
 #include <time.h>
 
-/* collect_item results: added, cancelled by the customer, or over the amount limit. */
+/* Results from collecting one new cart row. */
 #define ITEM_ADDED 1
 #define ITEM_CANCELLED 0
 #define ITEM_LIMIT_EXCEEDED -1
 
-/* Print one cart or order row. */
-static void print_item(const OrderItem *item) {
+static void printItem(const OrderItem *item)
+{
     printf("%s / %s / %s | qty %d | unit ", item->choices[0],
         item->choices[1], item->choices[2], item->quantity);
-    print_money(item->unit_price);
+    Output_PrintMoney(item->unit_price);
     printf(" | total ");
-    print_money(item->total);
+    Output_PrintMoney(item->total);
     puts("");
 }
 
-/* Return ITEM_ADDED, ITEM_CANCELLED, or ITEM_LIMIT_EXCEEDED. */
-static int collect_item(const Database *db, OrderItem *item) {
-    int ids[3], kind, id, quantity;
-    for (kind = 1; kind <= 3; ++kind) {
-        const MenuOption *record;
-        /* Show the choices before asking for the option number. */
-        show_menu_category(db, kind);
-        printf("Select %s (0 cancels the whole cart).\n", menu_category_name(kind));
+/* Ask for the three choices and quantity, then let the business code make a row. */
+static int collectItem(const Database *db, OrderItem *item)
+{
+    int selectedIds[3];
+    int category;
+    int optionId;
+    int quantity;
+    OrderResult result;
+
+    for (category = 1; category <= 3; category++) {
+        const MenuOption *option;
+
+        MenuUi_ShowCategory(db, category);
+        printf("Select %s (0 cancels the whole cart).\n", Menu_GetCategoryName(category));
         for (;;) {
-            id = read_int("Option ID: ", 0, MAX_OPTIONS);
-            if (id <= 0) {
+            optionId = Input_ReadInt("Option ID: ", 0, MAX_OPTIONS);
+            if (optionId <= 0) {
                 return ITEM_CANCELLED;
             }
-            if (id > db->option_count) {
+            if (optionId > db->option_count) {
                 puts("Option not found.");
                 continue;
             }
-            record = &db->options[id - 1];
-            if (!record->active || record->kind != kind) {
+            option = &db->options[optionId - 1];
+            if (option->active == 0) {
+                puts("Wrong category or inactive option.");
+                continue;
+            }
+            if (option->kind != category) {
                 puts("Wrong category or inactive option.");
                 continue;
             }
             break;
         }
-        ids[kind - 1] = id;
+        selectedIds[category - 1] = optionId;
     }
-    quantity = read_int("Quantity (1-20, 0 cancels the whole cart): ", 0, MAX_QUANTITY);
+
+    quantity = Input_ReadInt("Quantity (1-20, 0 cancels the whole cart): ", 0, MAX_QUANTITY);
     if (quantity <= 0) {
         return ITEM_CANCELLED;
     }
-    {
-        OrderResult result = order_build_item(db, ids, quantity, item);
-        if (result == ORDER_LIMIT_EXCEEDED) return ITEM_LIMIT_EXCEEDED;
-        return result == ORDER_OK ? ITEM_ADDED : ITEM_CANCELLED;
+    result = Order_BuildItem(db, selectedIds, quantity, item);
+    if (result == ORDER_LIMIT_EXCEEDED) {
+        return ITEM_LIMIT_EXCEEDED;
     }
+    if (result == ORDER_OK) {
+        return ITEM_ADDED;
+    }
+    return ITEM_CANCELLED;
 }
-/* The cart is local to checkout. Removing an item never edits a paid order. */
-static int confirm_cart(Order *cart, int balance) {
+
+/* The customer can remove rows until the remaining cart is affordable. */
+static int confirmCart(Order *cart, int balance)
+{
     while (cart->item_count > 0) {
-        int i, action, line;
+        int row;
+        int action;
+        int lineNumber;
+
         puts("\nORDER SUMMARY");
-        for (i = 0; i < cart->item_count; ++i) {
-            printf("%d. ", i + 1);
-            print_item(&cart->items[i]);
+        for (row = 0; row < cart->item_count; row++) {
+            printf("%d. ", row + 1);
+            printItem(&cart->items[row]);
         }
         printf("Total: ");
-        print_money(cart->total);
+        Output_PrintMoney(cart->total);
         printf(" | Current balance: ");
-        print_money(balance);
+        Output_PrintMoney(balance);
         puts("");
+
         if (cart->total > balance) {
             puts("Insufficient balance.");
             if (cart->item_count == 1) {
                 puts("Cart cancelled. Deposit money before ordering again.");
                 return 0;
             }
-            action = read_int("2 Remove item, 0 Cancel whole cart: ", 0, 2);
+            action = Input_ReadInt("2 Remove item, 0 Cancel whole cart: ", 0, 2);
             if (action <= 0) {
                 return 0;
             }
@@ -88,9 +110,9 @@ static int confirm_cart(Order *cart, int balance) {
             }
         } else {
             printf("Projected balance: ");
-            print_money(balance - cart->total);
+            Output_PrintMoney(balance - cart->total);
             puts("");
-            action = read_int("Confirm payment? 1 Yes, 2 Remove item, 0 Cancel whole cart: ", 0, 2);
+            action = Input_ReadInt("Confirm payment? 1 Yes, 2 Remove item, 0 Cancel whole cart: ", 0, 2);
             if (action <= 0) {
                 return 0;
             }
@@ -98,26 +120,30 @@ static int confirm_cart(Order *cart, int balance) {
                 return 1;
             }
         }
-        line = read_int("Item number to remove (0 Review cart): ", 0, cart->item_count);
-        if (line < 0) {
+
+        lineNumber = Input_ReadInt("Item number to remove (0 Review cart): ", 0, cart->item_count);
+        if (lineNumber < 0) {
             return 0;
         }
-        if (line == 0) {
+        if (lineNumber == 0) {
             continue;
         }
-        (void)order_cart_remove(cart, line - 1);
+        /* Displayed line numbers start at one; array indexes start at zero. */
+        Order_RemoveCartItem(cart, lineNumber - 1);
     }
     puts("Cart is empty. No order placed.");
     return 0;
 }
 
-/* Collect cart rows, confirm payment, then append one paid order. */
-int place_order(Database *db, Customer *customer) {
-    Order order = {0};
-    int more, order_id;
+int OrderUi_PlaceOrder(Database *db, Customer *customer)
+{
+    Order cart = {0};
+    int addAnother;
+    int newOrderId;
     char created[TEXT_LEN];
     time_t now;
-    struct tm *local;
+    struct tm *localTime;
+
     if (db->order_count == MAX_ORDERS) {
         puts("Order capacity reached.");
         return 0;
@@ -125,90 +151,116 @@ int place_order(Database *db, Customer *customer) {
     puts("Price per pizza = crust + size + topping (currency units).");
     do {
         OrderItem item = {0};
-        int collected;
-        OrderResult added = ORDER_INVALID;
-        printf("\nCart item %d of %d\n", order.item_count + 1, MAX_ITEMS);
-        collected = collect_item(db, &item);
-        if (collected == ITEM_CANCELLED) {
+        int collectResult;
+        OrderResult cartResult = ORDER_INVALID;
+
+        printf("\nCart item %d of %d\n", cart.item_count + 1, MAX_ITEMS);
+        collectResult = collectItem(db, &item);
+        if (collectResult == ITEM_CANCELLED) {
             return 0;
         }
-        if (collected == ITEM_ADDED) added = order_cart_add(&order, &item);
-        /* A failed new item must not throw away the rows already chosen. */
-        if (collected == ITEM_LIMIT_EXCEEDED || added == ORDER_LIMIT_EXCEEDED) {
+        if (collectResult == ITEM_ADDED) {
+            cartResult = Order_AddCartItem(&cart, &item);
+        } else if (collectResult == ITEM_LIMIT_EXCEEDED) {
+            cartResult = ORDER_LIMIT_EXCEEDED;
+        }
+
+        /* Reject the new row, but keep any rows that were already in the cart. */
+        if (cartResult == ORDER_LIMIT_EXCEEDED) {
             puts("Order total exceeds supported limit.");
-            if (order.item_count == 0) {
+            if (cart.item_count == 0) {
                 return 0;
             }
             puts("The new item was not added; your existing cart is kept.");
             break;
         }
-        if (added != ORDER_OK) return 0;
-        if (order.item_count == MAX_ITEMS) {
+        if (cartResult != ORDER_OK) {
+            return 0;
+        }
+        if (cart.item_count == MAX_ITEMS) {
             puts("Cart is full; proceeding to checkout.");
             break;
         }
-        more = read_int("Add another pizza combination? 1 Yes, 0 Checkout: ", 0, 1);
-        if (more < 0) {
+        addAnother = Input_ReadInt("Add another pizza combination? 1 Yes, 0 Checkout: ", 0, 1);
+        if (addAnother < 0) {
             return 0;
         }
-    } while (more == 1);
-    if (!confirm_cart(&order, customer->balance)) {
+    } while (addAnother == 1);
+
+    if (confirmCart(&cart, customer->balance) == 0) {
         return 0;
     }
     now = time(NULL);
-    local = localtime(&now);
-    if (!local || !strftime(created, TEXT_LEN, "%Y-%m-%d %H:%M:%S", local)) {
+    localTime = localtime(&now);
+    if (localTime == NULL) {
         puts("Cannot determine order time.");
         return 0;
     }
-    /* main.c saves the new order and changed balance in one database copy. */
-    if (!order_checkout(db, customer->id, &order, created, &order_id)) return 0;
-    return order_id;
+    if (strftime(created, TEXT_LEN, "%Y-%m-%d %H:%M:%S", localTime) == 0) {
+        puts("Cannot determine order time.");
+        return 0;
+    }
+
+    /* main.c will save the new order and changed balance in one database snapshot. */
+    if (Order_Checkout(db, customer->id, &cart, created, &newOrderId) == 0) {
+        return 0;
+    }
+    return newOrderId;
 }
 
-/* Print paid orders that belong to one customer. */
-void order_history(const Database *db, int customer_id) {
-    int cursor = 0, j, count = 0;
+void OrderUi_ShowHistory(const Database *db, int customerId)
+{
+    int cursor = 0;
+    int row;
+    int orderCount = 0;
     const Order *record;
-    while ((record = order_next_for_customer(db, customer_id, &cursor)) != NULL) {
-        printf("#%d | %s | %s | order total ", record->id, record->created, order_status_name(record->status));
-        print_money(record->total);
+
+    record = Order_FindNextForCustomer(db, customerId, &cursor);
+    while (record != NULL) {
+        printf("#%d | %s | %s | order total ", record->id, record->created, Order_GetStatusName(record->status));
+        Output_PrintMoney(record->total);
         puts("");
-        for (j = 0; j < record->item_count; j++) {
-            print_item(&record->items[j]);
+        for (row = 0; row < record->item_count; row++) {
+            printItem(&record->items[row]);
         }
-        ++count;
+        orderCount = orderCount + 1;
+        record = Order_FindNextForCustomer(db, customerId, &cursor);
     }
-    if (!count) {
+    if (orderCount == 0) {
         puts("No orders yet.");
     }
 }
 
-/* Advance one paid order to the next preparation stage. */
-const Order *manage_order_status(Database *db) {
-    int i, id, next;
-    Order *record;
-    if (!db->order_count) {
+const Order *OrderUi_ManageStatus(Database *db)
+{
+    int orderIndex;
+    int orderId;
+    int confirmed;
+    Order *selectedOrder;
+
+    if (db->order_count == 0) {
         puts("No orders yet.");
         return NULL;
     }
-    for (i = 0; i < db->order_count; ++i)
-        printf("#%d | account %d | %s | %s\n", db->orders[i].id,
-            db->orders[i].customer_id, db->orders[i].created, order_status_name(db->orders[i].status));
-    id = read_int("Order ID (0 Back): ", 0, db->order_count);
-    if (id <= 0) {
+    for (orderIndex = 0; orderIndex < db->order_count; orderIndex++) {
+        printf("#%d | account %d | %s | %s\n", db->orders[orderIndex].id,
+            db->orders[orderIndex].customer_id, db->orders[orderIndex].created,
+            Order_GetStatusName(db->orders[orderIndex].status));
+    }
+    orderId = Input_ReadInt("Order ID (0 Back): ", 0, db->order_count);
+    if (orderId <= 0) {
         return NULL;
     }
-    record = &db->orders[id - 1];
-    if (record->status == 2) {
+    selectedOrder = &db->orders[orderId - 1];
+    if (selectedOrder->status == 2) {
         puts("Order already completed; history is retained.");
         return NULL;
     }
-    printf("Next status: %s\n", order_status_name(record->status + 1));
-    next = read_int("Confirm status update? 1 Yes, 0 No: ", 0, 1);
-    if (next != 1) {
+    printf("Next status: %s\n", Order_GetStatusName(selectedOrder->status + 1));
+    confirmed = Input_ReadInt("Confirm status update? 1 Yes, 0 No: ", 0, 1);
+    if (confirmed != 1) {
         return NULL;
     }
     /* main.c saves this change before it prints the new status. */
-    return order_advance_status(db, id);
+    return Order_AdvanceStatus(db, orderId);
 }

@@ -17,145 +17,153 @@
 #include <string.h>
 
 /* These two large copies are shared by the menus, rather than put on the stack. */
-static Database database, database_before_change;
-static const char *database_path;
+static Database s_database;
+static Database s_databaseBeforeChange;
+static const char *s_databasePath;
 
 /* Copy the current database so a failed operation can be undone. */
-static void begin_change(void) {
-    database_before_change = database;
+static void beginChange(void)
+{
+    s_databaseBeforeChange = s_database;
 }
 
 /* Save the staged change, or restore the previous copy on cancel or failure. */
-static int finish_change(void) {
-    if (input_command() != INPUT_NORMAL) {
-        database = database_before_change;
-        input_clear_back();
+static int finishChange(void)
+{
+    if (Input_GetCommand() != INPUT_NORMAL) {
+        s_database = s_databaseBeforeChange;
+        Input_ClearBack();
         return 0;
     }
-    if (memcmp(&database_before_change, &database, sizeof database) == 0) {
+    if (memcmp(&s_databaseBeforeChange, &s_database, sizeof s_database) == 0) {
         return 0;
     }
-    if (!storage_save(&database, database_path)) {
-        database = database_before_change;
+    if (!Storage_Save(&s_database, s_databasePath)) {
+        s_database = s_databaseBeforeChange;
         puts("Change rolled back. Nothing from this operation was saved.");
         return 0;
     }
     puts("Changes saved.");
     /* Both registration menus append one customer to the database. */
-    if (database.customer_count > database_before_change.customer_count) {
-        const Customer *created = &database.customers[database.customer_count - 1];
+    if (s_database.customer_count > s_databaseBeforeChange.customer_count) {
+        const Customer *created = &s_database.customers[s_database.customer_count - 1];
         printf("Created account %d.\n", created->id);
     }
     return 1;
 }
 
 /* Run the customer menu until logout, /exit, or end of input. */
-static void customer_session(Customer *customer) {
+static void customerSession(Customer *customer)
+{
     int action;
-    while (input_command() != INPUT_EXIT) {
-        int order_id = 0;
-        const char *saved_message = NULL;
+    while (Input_GetCommand() != INPUT_EXIT) {
+        int orderId = 0;
+        const char *savedMessage = NULL;
         printf("\nAccount %d | %s | Balance: ", customer->id, customer->name);
-        print_money(customer->balance);
+        Output_PrintMoney(customer->balance);
         puts("\n1 Order  2 Order history  3 Deposit  4 Edit profile  5 Change password  0 Logout");
-        action = read_int("> ", 0, 5);
+        action = Input_ReadInt("> ", 0, 5);
         if (action <= 0) {
             return;
         }
         if (action == 2) {
-            order_history(&database, customer->id);
+            OrderUi_ShowHistory(&s_database, customer->id);
             continue;
         }
-        begin_change();
+        beginChange();
         switch (action) {
             case 1:
-                order_id = place_order(&database, customer);
+                orderId = OrderUi_PlaceOrder(&s_database, customer);
                 break;
             case 3:
-                deposit(customer);
+                AccountUi_Deposit(customer);
                 break;
             case 4:
-                saved_message = edit_profile(customer);
+                savedMessage = AccountUi_EditProfile(customer);
                 break;
             case 5:
-                change_password(customer);
+                AccountUi_ChangePassword(customer);
                 break;
         }
         /* Save first. Only then tell the customer that the operation succeeded. */
-        if (!finish_change()) {
+        if (!finishChange()) {
             continue;
         }
-        if (saved_message) {
-            puts(saved_message);
+        if (savedMessage != NULL) {
+            puts(savedMessage);
         }
         if (action == 5) {
             puts("Password changed.");
         }
-        if (order_id) {
-            printf("Order #%d paid. Status: Pending.\n", order_id);
+        if (orderId != 0) {
+            printf("Order #%d paid. Status: Pending.\n", orderId);
             printf("Balance after payment: ");
-            print_money(customer->balance);
+            Output_PrintMoney(customer->balance);
             puts("");
         }
     }
 }
 
 /* Check the manager password, then run the manager menu. */
-static void manager_session(void) {
+static void managerSession(void)
+{
     char password[TEXT_LEN];
     const char *expected = getenv("PIZZA_MANAGER_PASSWORD");
     int action;
-    if (!expected || !*expected) {
+    if (expected == NULL) {
+        expected = "admin123";
+    } else if (expected[0] == '\0') {
         expected = "admin123";
     }
-    if (!read_text("Manager password: ", password, TEXT_LEN)) {
+    if (!Input_ReadText("Manager password: ", password, TEXT_LEN)) {
         return;
     }
-    if (strcmp(password, expected)) {
+    if (strcmp(password, expected) != 0) {
         puts("Invalid credentials.");
         return;
     }
-    while (input_command() != INPUT_EXIT) {
-        const char *saved_message = NULL;
-        const Order *changed_order = NULL;
+    while (Input_GetCommand() != INPUT_EXIT) {
+        const char *savedMessage = NULL;
+        const Order *changedOrder = NULL;
         puts("\nManager: 1 Menu/prices  2 Customers  3 Sales statistics  4 Order status  0 Logout");
-        action = read_int("> ", 0, 4);
+        action = Input_ReadInt("> ", 0, 4);
         if (action <= 0) {
             return;
         }
         if (action == 3) {
-            sales_statistics(&database);
-            input_clear_back();
+            StatisticsUi_ShowSales(&s_database);
+            Input_ClearBack();
             continue;
         }
-        begin_change();
+        beginChange();
         switch (action) {
             case 1:
-                saved_message = manage_menu(&database);
+                savedMessage = MenuUi_Manage(&s_database);
                 break;
             case 2:
-                saved_message = manage_customers(&database);
+                savedMessage = AccountUi_ManageCustomers(&s_database);
                 break;
             case 4:
-                changed_order = manage_order_status(&database);
+                changedOrder = OrderUi_ManageStatus(&s_database);
                 break;
         }
         /* A failed save must not display a success message. */
-        if (!finish_change()) {
+        if (!finishChange()) {
             continue;
         }
-        if (saved_message) {
-            puts(saved_message);
+        if (savedMessage != NULL) {
+            puts(savedMessage);
         }
-        if (changed_order) {
+        if (changedOrder != NULL) {
             printf("Order #%d status: %s.\n",
-                   changed_order->id, order_status_name(changed_order->status));
+                   changedOrder->id, Order_GetStatusName(changedOrder->status));
         }
     }
 }
 
 /* Load the database and run the main menu until the user exits. */
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
     int action;
     Customer *customer;
     if (argc > 2) {
@@ -164,28 +172,32 @@ int main(int argc, char **argv) {
     }
     /* Explicit paths are untouched; the default lives outside build artifacts. */
     if (argc == 2) {
-        database_path = argv[1];
+        s_databasePath = argv[1];
     } else {
-        database_path = "data/pizza.db";
+        int directoryResult;
+        s_databasePath = "data/pizza.db";
 #ifdef _WIN32
-        if (_mkdir("data") != 0 && errno != EEXIST) {
+        directoryResult = _mkdir("data");
 #else
-        if (mkdir("data", 0777) != 0 && errno != EEXIST) {
+        directoryResult = mkdir("data", 0777);
 #endif
-            perror("Cannot create data directory");
-            return 1;
+        if (directoryResult != 0) {
+            if (errno != EEXIST) {
+                perror("Cannot create data directory");
+                return 1;
+            }
         }
     }
-    if (!storage_load(&database, database_path)) {
+    if (!Storage_Load(&s_database, s_databasePath)) {
         return 1;
     }
     puts("Pizza Ordering System - SOE103 v0.2");
     puts("At ANY input: /back cancels the current operation; /exit quits safely.");
-    while (input_command() != INPUT_EXIT) {
+    while (Input_GetCommand() != INPUT_EXIT) {
         puts("\n1 Register  2 Customer login  3 Manager login  4 View menu  0 Exit");
-        action = read_int("> ", 0, 4);
+        action = Input_ReadInt("> ", 0, 4);
         if (action < 0) {
-            input_clear_back();
+            Input_ClearBack();
             continue;
         }
         if (action == 0) {
@@ -193,24 +205,24 @@ int main(int argc, char **argv) {
         }
         switch (action) {
             case 1:
-                begin_change();
-                register_customer(&database);
-                finish_change();
+                beginChange();
+                AccountUi_Register(&s_database);
+                finishChange();
                 break;
             case 2:
-                customer = login_customer(&database);
-                if (customer) {
-                    customer_session(customer);
+                customer = AccountUi_Login(&s_database);
+                if (customer != NULL) {
+                    customerSession(customer);
                 }
                 break;
             case 3:
-                manager_session();
+                managerSession();
                 break;
             case 4:
-                show_menu(&database);
+                MenuUi_Show(&s_database);
                 break;
         }
-        input_clear_back();
+        Input_ClearBack();
     }
     puts("Goodbye.");
     return 0;

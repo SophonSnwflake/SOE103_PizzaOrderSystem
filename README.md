@@ -52,6 +52,15 @@ SOE103/
 There is one root `CMakeLists.txt`; `pizza_core` is the Library static library and
 `pizza` is the executable. See [architecture notes](docs/architecture.md).
 
+## Code conventions
+
+Public C interfaces use `Module_Action`, for example `Account_Create`,
+`Order_Checkout` and `Storage_Save`. Private helpers and local variables use
+lowerCamelCase; file-scope state uses an `s_` prefix. Function opening braces are
+on the next line, control-statement braces are on the same line, and indentation
+is four spaces. Comments and interface descriptions are in English. Persisted
+model field names, types, ordering and capacities are unchanged.
+
 ## Build and test
 
 Requirements: CMake 3.20+, a C11 compiler, and Python 3 when tests are enabled.
@@ -142,4 +151,4 @@ Earlier successful saves remain on disk. These commands are reserved input value
 - Limits: 100 customer records, 64 menu records, 1,000 orders; up to 10 cart rows
   with 1-20 pizzas per row. Inactive records still occupy their original slots.
 - The PDF report describes the current Application/Library architecture and CMake
-  build. Its test results distinguish current verification from retained records.
+  build. Its test results identify the configurations that were actually verified.

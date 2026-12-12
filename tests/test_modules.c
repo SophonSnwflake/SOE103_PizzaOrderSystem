@@ -13,21 +13,21 @@
 static void test_pricing(void) {
     int prices[3] = {0, 2500, 600};
     int unit, subtotal;
-    assert(price_item(prices, 2, &unit, &subtotal));
+    assert(Pricing_CalculateItem(prices, 2, &unit, &subtotal));
     assert(unit == 3100 && subtotal == 6200);
-    assert(!price_item(prices, 0, &unit, &subtotal));
-    assert(!price_item(prices, MAX_QUANTITY + 1, &unit, &subtotal));
+    assert(!Pricing_CalculateItem(prices, 0, &unit, &subtotal));
+    assert(!Pricing_CalculateItem(prices, MAX_QUANTITY + 1, &unit, &subtotal));
 
     prices[1] = MONEY_LIMIT / MAX_QUANTITY;
     prices[2] = 0;
-    assert(price_item(prices, MAX_QUANTITY, &unit, &subtotal));
+    assert(Pricing_CalculateItem(prices, MAX_QUANTITY, &unit, &subtotal));
     assert(subtotal == MONEY_LIMIT);
     ++prices[1];
-    assert(!price_item(prices, MAX_QUANTITY, &unit, &subtotal));
+    assert(!Pricing_CalculateItem(prices, MAX_QUANTITY, &unit, &subtotal));
     prices[1] = INT_MAX;
-    assert(!price_item(prices, 1, &unit, &subtotal));
+    assert(!Pricing_CalculateItem(prices, 1, &unit, &subtotal));
     prices[1] = -1;
-    assert(!price_item(prices, 1, &unit, &subtotal));
+    assert(!Pricing_CalculateItem(prices, 1, &unit, &subtotal));
 }
 
 /* Check all-time, one-day, and empty date ranges. */
@@ -47,13 +47,13 @@ static void test_sales(void) {
     strcpy(second->created, "2026-11-30 00:00:00");
     db.order_count = 2;
 
-    summary = summarize_sales(&db, "", "");
+    summary = Statistics_SummarizeSales(&db, "", "");
     assert(summary.order_count == 2 && summary.pizzas == 6 && summary.revenue == 16600);
     assert(summary.sold_by_option[8] == 4 && summary.sold_by_option[9] == 2);
-    summary = summarize_sales(&db, "2026-11-30", "2026-11-30");
+    summary = Statistics_SummarizeSales(&db, "2026-11-30", "2026-11-30");
     assert(summary.order_count == 1 && summary.pizzas == 3 && summary.revenue == 8300);
     assert(summary.sold_by_option[8] == 2 && summary.sold_by_option[9] == 1);
-    summary = summarize_sales(&db, "2026-12-01", "2026-12-02");
+    summary = Statistics_SummarizeSales(&db, "2026-12-01", "2026-12-02");
     assert(summary.order_count == 0 && summary.pizzas == 0 && summary.revenue == 0);
     assert(summary.sold_by_option[8] == 0 && summary.sold_by_option[9] == 0);
 }
@@ -66,16 +66,16 @@ static void test_customer_rules(void) {
     customer.balance = 2500;
     strcpy(customer.password, "test-password");
 
-    assert(update_customer_profile(&customer, "Alice", "12345678"));
-    assert(!update_customer_profile(&customer, "Alice", "12345678"));
+    assert(Account_UpdateProfile(&customer, "Alice", "12345678"));
+    assert(!Account_UpdateProfile(&customer, "Alice", "12345678"));
     assert(!strcmp(customer.name, "Alice") && !strcmp(customer.phone, "12345678"));
     assert(customer.id == 1001 && customer.balance == 2500);
     assert(!strcmp(customer.password, "test-password"));
-    assert(!customer_can_be_removed(&customer));
+    assert(!Account_CanRemove(&customer));
     customer.balance = 0;
-    assert(customer_can_be_removed(&customer));
+    assert(Account_CanRemove(&customer));
     customer.active = 0;
-    assert(!customer_can_be_removed(&customer));
+    assert(!Account_CanRemove(&customer));
 }
 
 /* Check option updates and the last-on-sale rule. */
@@ -83,16 +83,16 @@ static void test_menu_rules(void) {
     static Database db;
     MenuOption *first = &db.options[0];
 
-    defaults(&db);
-    assert(update_menu_option(first, "Crispy", 150));
-    assert(!update_menu_option(first, "Crispy", 150));
+    Defaults_Init(&db);
+    assert(Menu_UpdateOption(first, "Crispy", 150));
+    assert(!Menu_UpdateOption(first, "Crispy", 150));
     assert(first->id == 1 && first->kind == 1 && first->active);
     assert(!strcmp(first->name, "Crispy") && first->price == 150);
-    assert(menu_can_take_off_sale(&db, first));
+    assert(Menu_CanTakeOffSale(&db, first));
 
     /* Options from other categories cannot replace the last active crust. */
     db.options[1].active = 0;
-    assert(!menu_can_take_off_sale(&db, first));
+    assert(!Menu_CanTakeOffSale(&db, first));
 }
 
 /* Run all module test groups. */

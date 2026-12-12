@@ -1,28 +1,42 @@
-/* Integer-cent pricing for one cart row. */
+/** @file pricing.c
+ * @brief Integer-cent price calculations for one cart row.
+ */
 #include "pricing.h"
+#include <stddef.h>
 
-/* Add the three component prices, then multiply by quantity.
-   Return 0 if a component or the final subtotal would exceed MONEY_LIMIT. */
-int price_item(const int prices[3], int quantity, int *unit_price, int *subtotal) {
-    int unit = 0;
-    int i;
+int Pricing_CalculateItem(const int prices[3], int quantity, int *unitPrice, int *subtotal)
+{
+    int pizzaPrice = 0;
+    int component;
 
-    /* Only 1-20 pizzas per row are allowed. */
-    if (!prices || !unit_price || !subtotal || quantity < 1 || quantity > MAX_QUANTITY) {
+    if (prices == NULL) {
         return 0;
     }
-    /* Check each component before adding it to the unit price. */
-    for (i = 0; i < 3; ++i) {
-        if (prices[i] < 0 || prices[i] > MONEY_LIMIT - unit) {
+    if (unitPrice == NULL) {
+        return 0;
+    }
+    if (subtotal == NULL) {
+        return 0;
+    }
+    if (quantity < 1 || quantity > MAX_QUANTITY) {
+        return 0;
+    }
+
+    /* Add crust, size and topping, checking each addition before doing it. */
+    for (component = 0; component < 3; component++) {
+        if (prices[component] < 0 || prices[component] > MONEY_LIMIT - pizzaPrice) {
             return 0;
         }
-        unit += prices[i];
+        pizzaPrice = pizzaPrice + prices[component];
     }
-    /* Check the unit price before multiplying by quantity. */
-    if (unit > MONEY_LIMIT / quantity) {
+
+    /* Quantity is positive here, so division safely checks the multiplication. */
+    if (pizzaPrice > MONEY_LIMIT / quantity) {
         return 0;
     }
-    *unit_price = unit;
-    *subtotal = unit * quantity;
+
+    /* Only fill the caller's outputs after every check has passed. */
+    *unitPrice = pizzaPrice;
+    *subtotal = pizzaPrice * quantity;
     return 1;
 }

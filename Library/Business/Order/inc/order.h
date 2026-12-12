@@ -1,9 +1,12 @@
+/** @file order.h
+ * @brief Order operations used by the application.
+ */
 #ifndef SOE_ORDER_H
 #define SOE_ORDER_H
 
 #include "model.h"
 
-/* All business functions are independent of terminal input and file storage. */
+/* Return values for making an item or adding it to a cart. */
 typedef enum {
     ORDER_INVALID = 0,
     ORDER_OK = 1,
@@ -11,21 +14,28 @@ typedef enum {
     ORDER_CAPACITY_REACHED = -2
 } OrderResult;
 
-const char *order_status_name(int status);
-/* Write item only on success; option IDs must identify active crust/size/topping. */
-OrderResult order_build_item(const Database *db, const int option_ids[3],
+const char *Order_GetStatusName(int status);
+
+/* IDs select one active crust, size and topping. Only success changes item. */
+OrderResult Order_BuildItem(const Database *db, const int optionIds[3],
                              int quantity, OrderItem *item);
-/* These operations modify only an unpaid, caller-owned cart. */
-OrderResult order_cart_add(Order *cart, const OrderItem *item);
-int order_cart_remove(Order *cart, int index);
-/* Commit debit and order append together in memory. The application saves once.
-   On failure db and order_id are unchanged. created is YYYY-MM-DD HH:MM:SS. */
-int order_checkout(Database *db, int customer_id, const Order *cart,
-                   const char *created, int *order_id);
-const Order *order_find(const Database *db, int order_id);
-/* Start cursor at zero; successive calls return this customer's orders. */
-const Order *order_next_for_customer(const Database *db, int customer_id, int *cursor);
-/* Completed orders cannot advance; failure changes nothing. */
-const Order *order_advance_status(Database *db, int order_id);
+
+/* Cart operations do not edit an already paid order. */
+OrderResult Order_AddCartItem(Order *cart, const OrderItem *item);
+int Order_RemoveCartItem(Order *cart, int index);
+
+/* Check the cart, then deduct the balance and add the order in memory.
+   The application saves both changes together. Failure leaves db and orderId
+   unchanged. The time string must use YYYY-MM-DD HH:MM:SS. */
+int Order_Checkout(Database *db, int customerId, const Order *cart,
+                   const char *created, int *orderId);
+
+const Order *Order_Find(const Database *db, int orderId);
+
+/* Set cursor to zero before the first call. Each call finds the next matching order. */
+const Order *Order_FindNextForCustomer(const Database *db, int customerId, int *cursor);
+
+/* Move forward one preparation step. A completed order stays unchanged. */
+const Order *Order_AdvanceStatus(Database *db, int orderId);
 
 #endif
