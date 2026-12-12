@@ -143,5 +143,5 @@ Earlier successful saves remain on disk. These commands are reserved input value
   changing builds. Supported legacy-format migration does not make files portable.
 - Limits: 100 customer records, 64 menu records, 1,000 orders; up to 10 cart rows
   with 1-20 pizzas per row. Inactive records still occupy their original slots.
-- The existing PDF report describes an earlier architecture, not this directory
-  layout. Build/test results must come from the commands run on the chosen version.
+- The PDF report describes the current Application/Library architecture and CMake
+  build. Its test results distinguish current verification from retained records.
